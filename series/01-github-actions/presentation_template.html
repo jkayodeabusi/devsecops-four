@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevSecOps on GitHub Actions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a 1280x720 video frame scaled to fit. Main frame = the real
+   pipeline (code or flow); picture-in-picture inset = stage tracker; caption bar = narration. */
+:root {
+  /* Palette: black studio, warm earth neutrals, burnt-orange core lane, electric-blue AI lane */
+  --bg: #000000;
+  --panel: #1A1A1A;
+  --line: #34322C;
+  --ink: #FFFFFF;
+  --muted: #A8A27A;
+  --core: #D9541E;
+  --ai: #2F6BFF;
+  --pass: #818151;
+  --fail: #FF3D8B;
+  --pin: #D9A282;
+  --cream: #F3EEE3;
+  --rust: #8C3827;
+  --sepia: #2C1F1D;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); overflow: hidden; }
+#viewport { position: fixed; inset: 0; display: grid; place-items: center; }
+#stage { width: 1280px; height: 720px; position: relative; transform-origin: center center; background: var(--bg); }
+
+/* Header */
+header { position: absolute; left: 24px; right: 24px; top: 14px; height: 44px; display: flex; align-items: center; gap: 16px; }
+.brand { display: flex; flex-direction: column; line-height: 1.1; min-width: 300px; }
+.brand b { font-family: var(--display); font-size: 22px; letter-spacing: .2px; }
+.brand span { align-self: flex-start; margin-top: 4px; font: 700 10.5px var(--body); letter-spacing: 1.2px; text-transform: uppercase; color: #fff; background: var(--rust); padding: 2px 8px; border-radius: 5px; }
+.tracks { display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+.tracks button { font: 600 13px var(--body); color: var(--muted); background: transparent; border: 0; padding: 7px 14px; border-radius: 7px; cursor: pointer; }
+.tracks button[aria-pressed="true"] { background: var(--line); color: var(--ink); }
+.tracks button[data-track="ai"][aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--ai); }
+.tracks button[data-track="classic"][aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--core); }
+.controls { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.controls button { width: 38px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+.controls button:hover { border-color: var(--core); }
+.counter { font: 500 13px var(--mono); color: var(--muted); min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+button:focus-visible { outline: 2px solid var(--pin); outline-offset: 2px; }
+#progress { position: absolute; left: 24px; right: 24px; top: 66px; height: 4px; display: flex; gap: 3px; }
+#progress i { flex: 1; background: var(--line); border-radius: 2px; overflow: hidden; position: relative; cursor: pointer; }
+#progress i.done { background: var(--muted); }
+#progress i.on::after { content: ""; position: absolute; inset: 0; background: var(--accent, var(--core)); transform-origin: left; animation: fill var(--dur, 8s) linear forwards; }
+#progress.paused i.on::after { animation-play-state: paused; }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Main frame */
+#frame { position: absolute; left: 24px; top: 82px; width: 1232px; height: 492px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; }
+.tabbar { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--line); font: 500 12.5px var(--mono); color: var(--muted); }
+.tabbar .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.tabbar .file { color: var(--ink); }
+#code { position: absolute; top: 36px; left: 0; right: 0; bottom: 0; overflow: hidden; font: 400 13.5px/22px var(--mono); padding: 10px 0 200px; }
+#code .ln { display: grid; grid-template-columns: 56px 1fr; white-space: pre; transition: background .35s, opacity .35s; opacity: .55; }
+#code .ln .n { color: #5F5B4E; text-align: right; padding-right: 16px; user-select: none; }
+#code.focus .ln { opacity: .32; }
+#code .ln.hl { opacity: 1; background: color-mix(in srgb, var(--accent, var(--core)) 13%, transparent); box-shadow: inset 3px 0 0 var(--accent, var(--core)); }
+.c { color: #8E8A5C; font-style: italic; } .k { color: #D8CBB3; } .s { color: #D9A282; } .x { color: #7FA2FF; } .sha { color: var(--pin); }
+#callout { position: absolute; top: 48px; right: 18px; padding: 7px 12px; border-radius: 8px; background: var(--cream); color: #111 !important; border: 0; font: 600 13px var(--body); color: var(--ink); transform: translateY(-6px); opacity: 0; transition: opacity .4s, transform .4s; z-index: 3; }
+#callout.show { opacity: 1; transform: none; }
+
+/* Simulated log for break-it steps */
+#log { position: absolute; left: 470px; right: 18px; top: 92px; height: 200px; background: #0B0B0B; border: 1px solid var(--fail); border-radius: 10px; padding: 12px 14px; font: 400 12.5px/20px var(--mono); color: #E8E1D2; z-index: 2; opacity: 0; transform: translateX(24px); transition: opacity .4s, transform .4s; pointer-events: none; }
+#log.show { opacity: 1; transform: none; }
+#log .lbl { position: absolute; top: -10px; left: 12px; background: #0B0B0B; padding: 0 6px; font: 600 11px var(--body); color: var(--fail); letter-spacing: .3px; }
+#logbody div { white-space: pre; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .25s; }
+#logbody div.on { opacity: 1; }
+#logbody div.err { color: var(--fail); }
+
+/* Flow scene */
+#flow { position: absolute; inset: 0; opacity: 0; transition: opacity .4s; }
+#flow.show { opacity: 1; }
+#flow svg { width: 100%; height: 100%; }
+.col rect.box { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; transition: stroke .35s, fill .35s; }
+.col.lit rect.box.core { stroke: var(--core); fill: color-mix(in srgb, var(--core) 12%, var(--bg)); }
+.col.lit rect.box.ai { stroke: var(--ai); fill: color-mix(in srgb, var(--ai) 12%, var(--bg)); }
+.col text { font-family: var(--body); fill: var(--ink); }
+.col .hdr { font: 700 15px var(--display); fill: var(--ink); }
+.col .num { font: 600 11px var(--mono); fill: var(--muted); }
+.col .tool { font-size: 12.5px; fill: #D8CBB3; }
+.col .badge { opacity: 0; transition: opacity .3s; }
+.col.lit .badge { opacity: 1; }
+.ai-off .ailane { opacity: .28; }
+.ailane rect.box.ai { stroke-dasharray: 5 4; }
+
+/* picture-in-picture inset */
+#pip { position: absolute; right: 18px; bottom: 16px; width: 420px; height: 176px; border-radius: 12px; background: #0B0B0B; border: 2px solid var(--accent, var(--core)); box-shadow: 0 10px 30px rgba(0,0,0,.45); z-index: 4; transition: border-color .4s, opacity .4s; }
+#pip.alert { border-color: var(--fail); animation: pulse 1.1s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--fail) 30%, transparent), 0 10px 30px rgba(0,0,0,.45); } }
+#pip.hidden { opacity: 0; }
+#pip svg { width: 100%; height: 100%; }
+.pbox rect { fill: #111111; stroke: var(--line); stroke-width: 1.2; transition: fill .35s, stroke .35s; }
+.pbox text { font: 600 10.5px var(--body); fill: var(--muted); text-anchor: middle; }
+.pbox.done rect { stroke: var(--muted); }
+.pbox.done text { fill: var(--ink); }
+.pbox.cur.core rect { fill: color-mix(in srgb, var(--core) 35%, #111111); stroke: var(--core); }
+.pbox.cur.ai rect { fill: color-mix(in srgb, var(--ai) 35%, #111111); stroke: var(--ai); }
+.pbox.cur text { fill: var(--ink); }
+.pbox.fail rect { fill: color-mix(in srgb, var(--fail) 45%, #111111); stroke: var(--fail); }
+.pbox.fail text { fill: #fff; }
+.pbox.ai rect { stroke-dasharray: 4 3; }
+.pbox.ai.cur rect, .pbox.ai.fail rect { stroke-dasharray: none; }
+.ptitle { font: 600 11px var(--body); fill: var(--muted); letter-spacing: .4px; }
+
+/* Caption */
+#caption { position: absolute; left: 24px; right: 24px; top: 588px; height: 112px; display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+#stagechip { border-radius: 10px; padding: 10px 12px; background: var(--cream); color: #111; }
+#stagechip small { color: #6b6747 !important; }
+#stagechip em { color: var(--rust) !important; }
+#stagechip small { display: block; font: 600 11px var(--body); color: var(--muted); letter-spacing: .4px; text-transform: uppercase; }
+#stagechip b { display: block; font: 700 19px var(--display); margin-top: 3px; }
+#stagechip em { display: block; font: 500 12px var(--mono); color: var(--accent, var(--core)); font-style: normal; margin-top: 3px; }
+#title { font: 700 26px var(--display); margin: 2px 0 6px; text-wrap: balance; }
+#narr { font-size: 16.5px; line-height: 1.45; color: #E8E1D2; margin: 0; max-width: 980px; }
+.fade { animation: fadein .45s ease both; }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<div id="viewport">
+<div id="stage" role="application" aria-label="Animated DevSecOps pipeline walkthrough">
+  <header>
+    <div class="brand"><b>DevSecOps on GitHub Actions</b><span>Part 1 &middot; SecureTechWithJKA</span></div>
+    <div class="tracks" role="group" aria-label="Episode">
+      <button type="button" id="t-classic" data-track="classic" aria-pressed="true">1A &middot; Classic pipeline</button>
+      <button type="button" id="t-ai" data-track="ai" aria-pressed="false">1B &middot; AI workload</button>
+    </div>
+    <div class="controls">
+      <button type="button" id="prev" aria-label="Previous step"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M9 2L4 7l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button type="button" id="play" aria-label="Pause"><svg id="playicon" width="14" height="14" viewBox="0 0 14 14"><rect x="3" y="2" width="3" height="10" fill="currentColor"/><rect x="8" y="2" width="3" height="10" fill="currentColor"/></svg></button>
+      <button type="button" id="next" aria-label="Next step"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M5 2l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <span class="counter" id="counter">1 / 1</span>
+    </div>
+  </header>
+  <div id="progress" aria-hidden="true"></div>
+
+  <div id="frame">
+    <div class="tabbar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="file" id="fname">.github/workflows/devsecops-classic.yml</span></div>
+    <div id="code" aria-live="off"></div>
+    <div id="callout"></div>
+    <div id="log"><span class="lbl">SIMULATED RUN LOG</span><div id="logbody"></div></div>
+    <div id="flow"></div>
+    <div id="pip" aria-hidden="true"></div>
+  </div>
+
+  <section id="caption" aria-live="polite">
+    <div id="stagechip"><small id="chipsmall">Stage</small><b id="chipstage">Overview</b><em id="chipcontrol">DSO-01..15</em></div>
+    <div><h1 id="title"></h1><p id="narr"></p></div>
+  </section>
+</div>
+</div>
+
+<script>
+const CODE = /*__CODE__*/;
+const STEPS = /*__STEPS__*/;
+const FILES = /*__FILES__*/;
+
+const STAGES = [
+  { n: 1, name: "Pre-flight", short: "Pre", ctl: "DSO-01" },
+  { n: 2, name: "Source", short: "Source", ctl: "DSO-02..05", ai: "AI-01..03" },
+  { n: 3, name: "Test", short: "Test", ctl: "DSO-06", ai: "AI-05..09" },
+  { n: 4, name: "Package", short: "Package", ctl: "DSO-07..10", ai: "AI-04" },
+  { n: 5, name: "Release gate", short: "Release", ctl: "DSO-11..12", ai: "AI-10" },
+  { n: 6, name: "Deploy", short: "Deploy", ctl: "DSO-13" },
+  { n: 7, name: "Verify", short: "Verify", ctl: "DSO-14", ai: "nightly red team" },
+  { n: 8, name: "Operate", short: "Operate", ctl: "DSO-15", ai: "AI-11" }
+];
+// Tools shown in the flow scene, per stage (GitHub Actions flavour).
+const CORE_TOOLS = [
+  ["SHA-pinned actions", "least-privilege token", "OIDC to cloud"],
+  ["gitleaks", "CodeQL v4", "Dependency review", "Trivy config"],
+  ["Maven verify", "JUnit evidence"],
+  ["docker build", "Trivy image", "Syft SBOM", "Cosign sign"],
+  ["cosign verify", "approval gate"],
+  ["OIDC login", "EKS, AKS, GKE, OKE"],
+  ["OWASP ZAP"],
+  ["Monitoring", "Alerting"]
+];
+const AI_TOOLS = [
+  null,
+  ["Data tests", "modelscan", "model-signing"],
+  ["promptfoo eval", "red team (PR)", "agent tests", "RAG tests", "guardrails"],
+  ["AIBOM", "AIBOM attestation"],
+  ["AI risk sign-off"],
+  null,
+  ["garak nightly", "promptfoo full"],
+  ["traces, tool calls", "drift alerts"]
+];
+
+const $ = (id) => document.getElementById(id);
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let track = "classic", idx = 0, playing = true, timer = null, flowTimer = null, logTimer = null, shownFile = null;
+
+/* ---------- scale the 1280x720 stage to the window ---------- */
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  $("stage").style.transform = `scale(${s})`;
+}
+window.addEventListener("resize", fit); fit();
+
+/* ---------- YAML highlighting ---------- */
+function esc(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function splitComment(line) {
+  let q = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) { if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'") { q = ch; continue; }
+    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]))) return [line.slice(0, i), line.slice(i)];
+  }
+  return [line, ""];
+}
+function hlLine(line) {
+  const [body, comment] = splitComment(line);
+  // Order matters: strings first (span attributes use single quotes so later
+  // passes never mistake them for YAML strings), then keys, expressions, SHAs.
+  let h = esc(body);
+  h = h.replace(/"([^"]*)"/g, "<span class='s'>\"$1\"</span>");
+  h = h.replace(/^(\s*-?\s*)([A-Za-z0-9_.-]+)(:)(?=\s|$)/, "$1<span class='k'>$2</span>$3");
+  h = h.replace(/\$\{\{[^}]*\}\}/g, (m) => `<span class='x'>${m}</span>`);
+  h = h.replace(/@([0-9a-f]{40})/g, "@<span class='sha'>$1</span>");
+  return h + (comment ? `<span class='c'>${esc(comment)}</span>` : "");
+}
+function renderFile(key) {
+  if (shownFile === key) return;
+  shownFile = key;
+  $("fname").textContent = ".github/workflows/" + FILES[key];
+  $("code").innerHTML = CODE[key].map((l, i) =>
+    `<div class="ln" data-i="${i}"><span class="n">${i + 1}</span><span>${hlLine(l) || " "}</span></div>`).join("");
+}
+
+/* ---------- picture-in-picture inset: stage tracker ---------- */
+function renderPip(step, list) {
+  const pos = list.indexOf(step);
+  const doneStages = new Set();
+  if (step.kind === "alert") {
+    // A failed gate: only the stages before it have passed.
+    for (let n = 1; n < step.stage; n++) { doneStages.add("c" + n); doneStages.add("a" + n); }
+  } else {
+    list.slice(0, pos).forEach((s) => { if (s.stage) doneStages.add((s.ai ? "a" : "c") + s.stage); });
+  }
+  const isAiTrack = track === "ai";
+  const W = 46, G = 5, X0 = 16, Yc = 46, Ya = 108, H = 40;
+  let svg = `<svg viewBox="0 0 420 176"><text class="ptitle" x="16" y="24">STAGE TRACKER</text>`;
+  svg += `<text class="ptitle" x="404" y="24" text-anchor="end">${step.kind === "alert" ? "GATE FAILED" : step.stage ? "STAGE " + step.stage + " OF 8" : "OVERVIEW"}</text>`;
+  STAGES.forEach((s, i) => {
+    const x = X0 + i * (W + G);
+    const cur = step.stage === s.n && !step.ai;
+    const fail = cur && step.kind === "alert";
+    const cls = ["pbox", "core", doneStages.has("c" + s.n) || (step.recap) ? "done" : "", cur && !fail ? "cur" : "", fail ? "fail" : ""].join(" ");
+    svg += `<g class="${cls}"><rect x="${x}" y="${Yc}" width="${W}" height="${H}" rx="7"/><text x="${x + W / 2}" y="${Yc + 17}">${s.n}</text><text x="${x + W / 2}" y="${Yc + 31}" style="font-size:9.5px">${s.short}</text></g>`;
+    if (isAiTrack && AI_TOOLS[i]) {
+      const curA = step.stage === s.n && step.ai;
+      const failA = curA && step.kind === "alert";
+      const clsA = ["pbox", "ai", doneStages.has("a" + s.n) || step.recap ? "done" : "", curA && !failA ? "cur" : "", failA ? "fail" : ""].join(" ");
+      svg += `<g class="${clsA}"><rect x="${x}" y="${Ya}" width="${W}" height="${H - 6}" rx="7"/><text x="${x + W / 2}" y="${Ya + 21}">AI</text></g>`;
+      svg += `<line x1="${x + W / 2}" y1="${Yc + H}" x2="${x + W / 2}" y2="${Ya}" stroke="#34322C" stroke-dasharray="3 3"/>`;
+    }
+  });
+  if (!isAiTrack) svg += `<text class="ptitle" x="16" y="${Ya + 22}" style="font-weight:500">AI lane appears in Episode 1B</text>`;
+  svg += "</svg>";
+  $("pip").innerHTML = svg;
+  $("pip").classList.toggle("alert", step.kind === "alert");
+}
+
+/* ---------- Flow scene: animated pipeline ---------- */
+function renderFlow(step) {
+  const ai = track === "ai";
+  const CW = 140, GAP = 12, X0 = 24, YH = 70, YC = 96, HC = 146, YA = 290, HA = 142;
+  let s = `<svg viewBox="0 0 1232 456" class="${ai ? "" : "ai-off"}">`;
+  s += `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5F5B4E"/></marker></defs>`;
+  s += `<text x="24" y="34" style="font:600 13px var(--body);fill:var(--muted)">TRIGGER</text>`;
+  s += `<text x="100" y="34" style="font:500 15px var(--body);fill:var(--ink)">Developer pushes code or opens a pull request  →  GitHub Actions starts the workflow  →  every stage is a gate</text>`;
+  STAGES.forEach((st, i) => {
+    const x = X0 + i * (CW + GAP);
+    s += `<g class="col" data-col="${i}">`;
+    s += `<text class="num" x="${x}" y="${YH - 8}">STAGE ${st.n}</text>`;
+    s += `<text class="hdr" x="${x}" y="${YH + 12}">${st.name}</text>`;
+    s += `<rect class="box core" x="${x}" y="${YC}" width="${CW}" height="${HC}" rx="10"/>`;
+    CORE_TOOLS[i].forEach((t, j) => { s += `<text class="tool" x="${x + 12}" y="${YC + 26 + j * 22}">${t}</text>`; });
+    s += `<text class="num" x="${x + 12}" y="${YC + HC - 12}" style="fill:var(--core)">${st.ctl}</text>`;
+    s += `<g class="badge"><circle cx="${x + CW - 18}" cy="${YC + HC - 17}" r="9" fill="var(--pass)"/><path d="M${x + CW - 22} ${YC + HC - 17}l3 3 6-6" stroke="#000000" stroke-width="2" fill="none"/></g>`;
+    if (i < 7) s += `<line x1="${x + CW}" y1="${YC + HC / 2}" x2="${x + CW + GAP}" y2="${YC + HC / 2}" stroke="#5F5B4E" stroke-width="1.5" marker-end="url(#arr)"/>`;
+    if (AI_TOOLS[i]) {
+      s += `<g class="ailane"><line x1="${x + CW / 2}" y1="${YC + HC}" x2="${x + CW / 2}" y2="${YA}" stroke="#5F5B4E" stroke-dasharray="4 4"/>`;
+      s += `<rect class="box ai" x="${x}" y="${YA}" width="${CW}" height="${HA}" rx="10"/>`;
+      AI_TOOLS[i].forEach((t, j) => { s += `<text class="tool" x="${x + 12}" y="${YA + 26 + j * 22}">${t}</text>`; });
+      s += `<text class="num" x="${x + 12}" y="${YA + HA - 12}" style="fill:var(--ai)">${st.ai}</text></g>`;
+    }
+    s += `</g>`;
+  });
+  s += `<text x="24" y="${YA + 20}" style="font:700 13px var(--display);fill:var(--ai)" class="ailane">AI LANE</text>`;
+  // A commit token rides a rail under each lane, so it never covers a tool name.
+  s += `<line x1="${X0}" y1="${YC + HC + 14}" x2="1208" y2="${YC + HC + 14}" stroke="#34322C" stroke-width="2"/>`;
+  s += `<circle id="token" r="7" fill="var(--core)" cx="${X0}" cy="${YC + HC + 14}" style="transition:cx .55s ease"/>`;
+  if (ai) {
+    s += `<line x1="${X0}" y1="${YA + HA + 12}" x2="1208" y2="${YA + HA + 12}" stroke="#34322C" stroke-width="2"/>`;
+    s += `<circle id="token2" r="7" fill="var(--ai)" cx="${X0}" cy="${YA + HA + 12}" style="transition:cx .55s ease"/>`;
+  }
+  s += "</svg>";
+  $("flow").innerHTML = s;
+
+  // Animate a commit travelling through the stages; each stage lights as it passes.
+  clearInterval(flowTimer);
+  const cols = [...document.querySelectorAll("#flow .col")];
+  const tok = document.getElementById("token"), tok2 = document.getElementById("token2");
+  const center = (i) => X0 + i * (CW + GAP) + CW / 2;
+  if (step.recap || reduce) {
+    cols.forEach((c) => c.classList.add("lit"));
+    tok.setAttribute("cx", center(7)); if (tok2) tok2.setAttribute("cx", center(7));
+    return;
+  }
+  let k = -1;
+  flowTimer = setInterval(() => {
+    k++;
+    if (k > 8) { k = -1; cols.forEach((c) => c.classList.remove("lit")); tok.setAttribute("cx", X0); if (tok2) tok2.setAttribute("cx", X0); return; }
+    if (k <= 7) {
+      tok.setAttribute("cx", center(k)); cols[k].classList.add("lit");
+      if (tok2 && AI_TOOLS[k]) tok2.setAttribute("cx", center(k));
+    }
+  }, 750);
+}
+
+/* ---------- step rendering ---------- */
+function steps() { return STEPS.filter((s) => s.track === track); }
+function render() {
+  const list = steps(), step = list[idx];
+  const accent = step.kind === "alert" ? "var(--fail)" : step.ai ? "var(--ai)" : "var(--core)";
+  $("stage").style.setProperty("--accent", accent);
+  $("counter").textContent = `${idx + 1} / ${list.length}`;
+
+  // progress segments
+  const dur = step.kind === "flow" ? 10 : step.kind === "alert" ? 11 : 9;
+  $("progress").innerHTML = list.map((_, i) => `<i class="${i < idx ? "done" : i === idx ? "on" : ""}" data-i="${i}"></i>`).join("");
+  $("progress").style.setProperty("--dur", dur + "s");
+  $("progress").classList.toggle("paused", !playing);
+
+  // caption
+  const st = step.stage ? STAGES[step.stage - 1] : null;
+  $("chipsmall").textContent = step.kind === "alert" ? "Break it" : st ? `Stage ${st.n} of 8` : track === "ai" ? "Episode 1B" : "Episode 1A";
+  $("chipstage").textContent = st ? st.name + (step.ai ? " + AI" : "") : step.recap ? "Recap" : "Overview";
+  $("chipcontrol").textContent = st ? (step.ai ? st.ai : st.ctl) : track === "ai" ? "AI-01..11" : "DSO-01..15";
+  for (const id of ["title", "narr"]) { const el = $(id); el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade"); }
+  $("title").textContent = step.title;
+  $("narr").textContent = step.narration;
+
+  // callout
+  const co = $("callout"); co.classList.remove("show"); co.textContent = step.callout;
+  setTimeout(() => co.classList.add("show"), 250);
+
+  // scene
+  clearInterval(flowTimer); clearInterval(logTimer);
+  $("log").classList.remove("show");
+  if (step.kind === "flow") {
+    $("flow").classList.add("show"); $("code").style.visibility = "hidden";
+    $("pip").classList.add("hidden");
+    $("fname").textContent = "Pipeline overview";
+    renderFlow(step);
+  } else {
+    $("flow").classList.remove("show"); $("code").style.visibility = "visible";
+    $("pip").classList.remove("hidden");
+    renderFile(step.file);
+    const code = $("code");
+    code.classList.add("focus");
+    code.querySelectorAll(".ln.hl").forEach((n) => n.classList.remove("hl"));
+    step.ranges.forEach(([a, b]) => { for (let i = a; i <= b; i++) code.children[i] && code.children[i].classList.add("hl"); });
+    const first = code.children[Math.max(0, step.ranges[0][0] - 3)];
+    code.scrollTo({ top: first.offsetTop - 10, behavior: reduce ? "auto" : "smooth" });
+    if (step.log) {
+      const body = $("logbody");
+      body.innerHTML = step.log.map((l) => `<div class="${/^(Error|E |WRN|===)/.test(l) ? "err" : ""}">${esc(l)}</div>`).join("");
+      setTimeout(() => $("log").classList.add("show"), 600);
+      let j = 0; const rows = body.children;
+      logTimer = setInterval(() => { if (j < rows.length) rows[j++].classList.add("on"); else clearInterval(logTimer); }, reduce ? 1 : 650);
+    }
+  }
+  renderPip(step, list);
+  schedule(dur);
+}
+function schedule(dur) {
+  clearTimeout(timer);
+  if (!playing) return;
+  timer = setTimeout(() => {
+    const list = steps();
+    if (idx < list.length - 1) { idx++; render(); }
+    else if (track === "classic") { setTrack("ai"); }
+    else { playing = false; syncPlay(); render(); }
+  }, dur * 1000);
+}
+function go(i) { const n = steps().length; idx = Math.max(0, Math.min(n - 1, i)); render(); }
+function setTrack(t) {
+  track = t; idx = 0; shownFile = null;
+  $("t-classic").setAttribute("aria-pressed", t === "classic");
+  $("t-ai").setAttribute("aria-pressed", t === "ai");
+  render();
+}
+function syncPlay() {
+  $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+  $("playicon").innerHTML = playing
+    ? '<rect x="3" y="2" width="3" height="10" fill="currentColor"/><rect x="8" y="2" width="3" height="10" fill="currentColor"/>'
+    : '<path d="M4 2l8 5-8 5z" fill="currentColor"/>';
+}
+$("prev").addEventListener("click", () => go(idx - 1));
+$("next").addEventListener("click", () => go(idx + 1));
+$("play").addEventListener("click", () => { playing = !playing; syncPlay(); render(); });
+$("t-classic").addEventListener("click", () => setTrack("classic"));
+$("t-ai").addEventListener("click", () => setTrack("ai"));
+$("progress").addEventListener("click", (e) => { const i = e.target.dataset.i; if (i !== undefined) go(+i); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") go(idx + 1);
+  else if (e.key === "ArrowLeft") go(idx - 1);
+  else if (e.key === " ") { e.preventDefault(); playing = !playing; syncPlay(); render(); }
+});
+syncPlay(); render();
+</script>
+</body>
+</html>

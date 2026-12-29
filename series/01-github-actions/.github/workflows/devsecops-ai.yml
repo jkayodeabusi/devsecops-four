@@ -1,0 +1,312 @@
+# =============================================================================
+#  Episode 1B - AI DevSecOps pipeline on GitHub Actions
+#  Track B: Python agent + RAG service in ./app-ai, shipped as a container
+#  image together with a model, prompts, guardrail config and tool manifest.
+#
+#  This is the SAME 8-stage pipeline as Episode 1A, plus an AI lane:
+#    2 Source   + AI-01..03  data validation, model scan, model signature
+#    3 Test     + AI-05..09  LLM eval, red team, agent, RAG, guardrails
+#    4 Package  + AI-04      AI bill of materials (AIBOM)
+#    5 Release  + AI-10      governance evidence, merged into ONE approval
+#    7 Verify   + nightly deep red team  -> ai-redteam-nightly.yml
+#    8 Operate  + AI-11      runtime traces, tool calls, drift (outside CI)
+#
+#  Agentic risks tested here map to the OWASP Top 10 for Agentic
+#  Applications 2026 (ASI01..ASI10); see the comment on each AI job.
+#  Thresholds live in versioned files (promptfooconfig.yaml, pytest suites),
+#  never as magic numbers inside this workflow.
+# =============================================================================
+
+name: devsecops-ai
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["app-ai/**", "deploy/**", ".github/workflows/devsecops-ai.yml"]
+  push:
+    branches: [main]
+    paths: ["app-ai/**", "deploy/**", ".github/workflows/devsecops-ai.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_DIR: app-ai
+  IMAGE: ghcr.io/${{ github.repository }}/ai
+  TRIVY_VERSION: v0.76.2
+  PYTHON_VERSION: "3.12"   # modelscan 0.8.8 supports Python < 3.13
+  PROMPTFOO: promptfoo@0.125.1
+
+jobs:
+  # ===========================================================================
+  #  CORE LANE (identical controls to Episode 1A, Python flavour)
+  # ===========================================================================
+  secrets:
+    name: DSO-02 Secret scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks 8.30.1 and verify its checksum
+        run: |
+          v=8.30.1; base="https://github.com/gitleaks/gitleaks/releases/download/v$v"
+          t="gitleaks_${v}_linux_x64.tar.gz"
+          curl -sSfL -o "$t" "$base/$t"
+          curl -sSfL -o checksums.txt "$base/gitleaks_${v}_checksums.txt"
+          grep " $t\$" checksums.txt | sha256sum --check --strict
+          tar -xzf "$t" gitleaks && sudo mv gitleaks /usr/local/bin/
+      - name: Scan the commits in this change (prompts and notebooks included)
+        # AI repos leak keys in notebooks, .env files and prompt templates;
+        # gitleaks scans every file type in the commit range.
+        env:
+          RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+        run: gitleaks git --log-opts="$RANGE" --redact --exit-code 1 .
+
+  sast:
+    name: DSO-03 SAST (CodeQL, Python)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          languages: python
+          queries: security-extended
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          category: codeql-python
+
+  sca:
+    name: DSO-04 Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Block new High/Critical vulnerabilities (torch, transformers, langchain...)
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
+
+  # ===========================================================================
+  #  AI LANE - STAGE 2: data and model artifacts are supply chain
+  # ===========================================================================
+  ai-source:
+    name: AI-01..03 Data, model scan, model signature
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          lfs: true                         # model weights are stored in Git LFS
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install pinned AI tooling (versions locked with hashes)
+        run: pip install --require-hashes -r ${{ env.APP_DIR }}/requirements-ci.lock
+
+      - name: AI-01 Validate training and eval data
+        # Schema, label balance and PII checks on the datasets in this repo.
+        # A poisoned or malformed dataset fails here, before any model uses it.
+        run: pytest ${{ env.APP_DIR }}/tests/data --junitxml=reports/data.xml
+
+      - name: AI-02 Scan model files for unsafe deserialization
+        # Loading a pickle-based model can execute code. modelscan reads the
+        # file without loading it. Exit code 1 = unsafe operator found.
+        # Scanning is one layer only: a 2026 PoC bypassed modelscan 0.8.8,
+        # which is why the signature check below is the hard gate.
+        run: modelscan -p ${{ env.APP_DIR }}/models -r json -o reports/modelscan.json
+
+      - name: AI-03 Verify the model was signed by our training workflow
+        # OpenSSF model-signing (Sigstore). Fails if any weight file changed
+        # after signing, or if the signer is not our training pipeline.
+        run: |
+          model_signing verify sigstore ${{ env.APP_DIR }}/models/agent-model \
+            --signature ${{ env.APP_DIR }}/models/agent-model.sig \
+            --identity "https://github.com/${{ github.repository }}/.github/workflows/train-model.yml@refs/heads/main" \
+            --identity_provider https://token.actions.githubusercontent.com
+
+      - name: Keep AI source evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-source-reports
+          path: reports/
+
+  # ===========================================================================
+  #  AI LANE - STAGE 3: behaviour tests, run in parallel
+  # ===========================================================================
+  ai-behaviour:
+    name: AI ${{ matrix.suite }}
+    needs: ai-source
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false          # show every failing suite, not just the first
+      matrix:
+        include:
+          # AI-05 quality regression: answers stay correct and grounded.
+          - suite: llm-eval
+            cmd: npx --yes "$PROMPTFOO" eval -c app-ai/promptfooconfig.yaml --output reports/llm-eval.json
+          # AI-06 fast red team per PR: prompt injection, jailbreaks,
+          # PII leakage, excessive agency (ASI01 goal hijack). Small and cheap;
+          # the broad sweep runs nightly.
+          - suite: redteam-pr
+            cmd: npx --yes "$PROMPTFOO" redteam run -c app-ai/redteam-pr.yaml --output reports/redteam.json
+          # AI-07 agent security: tool allowlist (ASI02), scoped identity
+          # (ASI03), sandboxed code execution (ASI05), signed agent-to-agent
+          # messages (ASI07), runaway-loop limits (ASI08), human approval for
+          # high-impact actions (ASI09).
+          - suite: agent-security
+            cmd: pytest app-ai/tests/agent_security --junitxml=reports/agent-security.xml
+          # AI-08 RAG security: poisoned documents are not acted on
+          # (ASI06), and a user never retrieves another tenant's documents.
+          - suite: rag-security
+            cmd: pytest app-ai/tests/rag --junitxml=reports/rag-security.xml
+          # AI-09 guardrail regression: known bypass prompts stay blocked.
+          - suite: guardrails
+            cmd: pytest app-ai/tests/guardrails --junitxml=reports/guardrails.xml
+    env:
+      # Test model endpoint key. Secrets are not passed to PRs from forks, so
+      # these suites run on branches in this repo only.
+      MODEL_API_KEY: ${{ secrets.TEST_MODEL_API_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - run: pip install --require-hashes -r ${{ env.APP_DIR }}/requirements-ci.lock
+      - name: Run ${{ matrix.suite }} (non-zero exit = threshold breached = gate fails)
+        run: |
+          mkdir -p reports
+          ${{ matrix.cmd }}
+      - name: Keep ${{ matrix.suite }} evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-${{ matrix.suite }}
+          path: reports/
+
+  # ===========================================================================
+  #  STAGE 4: package - SBOM for software, AIBOM for the AI parts (AI-04)
+  # ===========================================================================
+  package:
+    name: DSO-07..10 + AI-04 Build, scan, SBOM, AIBOM, sign
+    needs: [secrets, sast, ai-source, ai-behaviour]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      security-events: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Build and push; keep the digest
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker build -t "$IMAGE:${{ github.sha }}" "$APP_DIR"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:${{ github.sha }}"
+          echo "digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:${{ github.sha }}" | cut -d@ -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: DSO-08 Scan the image (AI images are large; CUDA bases carry many CVEs)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: DSO-09 Software SBOM (CycloneDX)
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+
+      - name: AI-04 AI bill of materials (CycloneDX ML-BOM)
+        # Lists the model (with its weight hashes), datasets, system prompts,
+        # guardrail config, agent tools and MCP servers that ship in this image.
+        run: python scripts/build_aibom.py --app ${{ env.APP_DIR }} --output aibom.cdx.json
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: DSO-10 Sign the image; attach SBOM and AIBOM as signed attestations
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+        run: |
+          cosign sign --yes "$REF"
+          cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$REF"
+          cosign attest --yes --type https://cyclonedx.org/ml-bom --predicate aibom.cdx.json "$REF"
+
+  # ===========================================================================
+  #  STAGES 5 + 6: one approval covering code risk AND AI risk (AI-10)
+  # ===========================================================================
+  deploy:
+    name: DSO-11..13 + AI-10 Approve, verify, deploy
+    needs: package
+    runs-on: ubuntu-latest
+    environment: production-ai      # required reviewers include the AI risk owner
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REF: ${{ format('ghcr.io/{0}/ai@{1}', github.repository, needs.package.outputs.digest) }}
+    steps:
+      - name: AI-10 Governance evidence for the approver
+        # The approver sees this summary on the run page before approving.
+        run: |
+          {
+            echo "## AI release evidence"
+            echo "- Image: \`$REF\`"
+            echo "- Model signature verified: yes (AI-03)"
+            echo "- Behaviour suites: llm-eval, redteam-pr, agent-security, rag-security, guardrails all green"
+            echo "- AIBOM attached as a signed attestation (AI-04)"
+            echo "- Model card: app-ai/MODEL_CARD.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: DSO-11 Verify signature AND that the AIBOM attestation exists
+        run: |
+          id="https://github.com/${{ github.repository }}/.github/workflows/devsecops-ai.yml@refs/heads/main"
+          iss="https://token.actions.githubusercontent.com"
+          cosign verify "$REF" --certificate-identity "$id" --certificate-oidc-issuer "$iss"
+          cosign verify-attestation "$REF" --type https://cyclonedx.org/ml-bom \
+            --certificate-identity "$id" --certificate-oidc-issuer "$iss" > /dev/null
+      - name: DSO-13 Cloud login with OIDC, then deploy the digest
+        # Same choices as Episode 1A: EKS, AKS, GKE or OKE via workload
+        # identity federation. The agent runs under its OWN scoped identity
+        # (ASI03), never the deployer's.
+        run: echo "Deploying $REF"

@@ -1,0 +1,815 @@
+{
+ "classic-1-gh": {
+  "file": "github/.github/workflows/devsecops-classic.yml",
+  "start": 33,
+  "lines": [
+   "# DSO-01: the default token can only read the repo. Each job below as…",
+   "# exactly the extra permission it needs, and nothing more.",
+   "permissions:",
+   "!  contents: read",
+   "",
+   "# One run per branch; a newer push cancels an older run that is still…",
+   "concurrency:",
+   "  group: ${{ github.workflow }}-${{ github.ref }}",
+   "!  cancel-in-progress: true"
+  ],
+  "title": "Least-privilege token, one run per branch"
+ },
+ "classic-1-gl": {
+  "file": "gitlab/policies/.gitlab/security-policies/policy.yml",
+  "start": 13,
+  "lines": [
+   "pipeline_execution_policy:",
+   "  - name: Enforce secret scan and AI red team",
+   "    description: Every pipeline in the group runs gitleaks; AI projec…",
+   "    enabled: true",
+   "!    pipeline_config_strategy: inject_policy",
+   "    content:",
+   "      include:",
+   "        - project: security/devsecops-policies",
+   "          file: pipeline/enforced-security.yml",
+   "!          ref: v1.0.0                    # pin the policy CI file to …"
+  ],
+  "title": "A policy injects jobs developers cannot delete"
+ },
+ "classic-1-ado": {
+  "file": "azure-devops/azure-pipelines-classic.yml",
+  "start": 20,
+  "lines": [
+   "resources:",
+   "  repositories:",
+   "    - repository: templates",
+   "      type: git",
+   "      name: Security/pipeline-templates     # project/repo owned by t…",
+   "!      ref: refs/tags/v1.0.0                 # DSO-01: pinned to a rev…",
+   "",
+   "!extends:",
+   "!  template: templates/secure-pipeline.yml@templates"
+  ],
+  "title": "The pipeline only extends the security template"
+ },
+ "classic-1-jk": {
+  "file": "jenkins/Jenkinsfile.classic",
+  "start": 18,
+  "lines": [
+   "!@Library('devsecops-lib@v1.4.0') _",
+   "",
+   "pipeline {",
+   "    agent none                       // pods are requested per stage;…",
+   "",
+   "    options {",
+   "        // A newer build of the same branch aborts the older one.",
+   "!        disableConcurrentBuilds(abortPrevious: true)",
+   "        buildDiscarder(logRotator(numToKeepStr: '50', artifactNumToKe…",
+   "        timestamps()"
+  ],
+  "title": "Shared library pinned to a release tag"
+ },
+ "classic-2-gh": {
+  "file": "github/.github/workflows/devsecops-classic.yml",
+  "start": 136,
+  "lines": [
+   "- name: Block new High/Critical vulnerabilities and disallowed licens…",
+   "!  uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f6…",
+   "  with:",
+   "!    fail-on-severity: high",
+   "    deny-licenses: AGPL-3.0-only, GPL-3.0-only",
+   "    comment-summary-in-pr: on-failure"
+  ],
+  "title": "Block a vulnerable dependency in the PR diff"
+ },
+ "classic-2-gl": {
+  "file": "gitlab/policies/.gitlab/security-policies/policy.yml",
+  "start": 34,
+  "lines": [
+   "  - type: scan_finding",
+   "    branch_type: protected",
+   "    scanners: [secret_detection, sast, dependency_scanning, container…",
+   "    vulnerabilities_allowed: 0",
+   "!    severity_levels: [critical, high]",
+   "!    vulnerability_states: [newly_detected]",
+   "actions:",
+   "!  - type: require_approval",
+   "    approvals_required: 1",
+   "    group_approvers: [security/appsec-reviewers]"
+  ],
+  "title": "New Critical or High finding? Security must approve"
+ },
+ "classic-2-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 120,
+  "lines": [
+   "!- task: AdvancedSecurity-Dependency-Scanning@1",
+   "  displayName: DSO-04 Advanced Security dependency scanning",
+   "",
+   "# Third-party SARIF (all four tools above) goes into the same",
+   "# Advanced Security code scanning alerts. Runs even when a gate faile…",
+   "!- task: AdvancedSecurity-Publish@1",
+   "  displayName: Publish all SARIF to Advanced Security",
+   "  condition: always()",
+   "  inputs:",
+   "    SarifsInputDirectory: $(SARIF_DIR)"
+  ],
+  "title": "GitHub's scanning engine inside Azure Repos"
+ },
+ "classic-2-jk": {
+  "file": "jenkins/Jenkinsfile.classic",
+  "start": 68,
+  "lines": [
+   "post {",
+   "    always {",
+   "        // JENKINS-ONLY: no built-in findings view. Warnings NG",
+   "        // renders every SARIF file as one \"Security findings\"",
+   "        // report with trends across builds.",
+   "!        recordIssues(enabledForFailure: true,",
+   "!                     tools: [sarif(pattern: 'reports/*.sarif', id: 's…"
+  ],
+  "title": "Warnings NG assembles the findings view"
+ },
+ "classic-3-gh": {
+  "file": "github/.github/workflows/devsecops-classic.yml",
+  "start": 195,
+  "lines": [
+   "with:",
+   "  name: junit-classic",
+   "!  path: ${{ env.APP_DIR }}/target/surefire-reports/*.xml"
+  ],
+  "title": "Tests, then required checks in a ruleset"
+ },
+ "classic-3-gl": {
+  "file": "gitlab/ci/classic.yml",
+  "start": 22,
+  "lines": [
+   "when: always",
+   "reports:",
+   "!  junit: app-classic/target/surefire-reports/TEST-*.xml"
+  ],
+  "title": "JUnit in the MR, merge trains on top"
+ },
+ "classic-3-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 196,
+  "lines": [
+   "- ${{ each step in parameters.buildSteps }}:",
+   "    - ${{ each pair in step }}:",
+   "        ${{ if or(eq(pair.key, 'script'), eq(pair.key, 'bash'), eq(pa…",
+   "!          'Inline scripts are not allowed in buildSteps': error",
+   "        ${{ else }}:",
+   "          ${{ pair.key }}: ${{ pair.value }}"
+  ],
+  "title": "The template filters the app's build steps"
+ },
+ "classic-3-jk": {
+  "file": "jenkins/Jenkinsfile.classic",
+  "start": 82,
+  "lines": [
+   "stage('Test') {",
+   "    steps {",
+   "        container('maven') {",
+   "            sh 'mvn -B -f \"$APP_DIR/pom.xml\" verify'",
+   "        }",
+   "    }",
+   "    post {",
+   "!        always { junit testResults: 'app-classic/target/surefire-repo…"
+  ],
+  "title": "junit step, superseded builds aborted"
+ },
+ "classic-4-gh": {
+  "file": "github/.github/workflows/devsecops-classic.yml",
+  "start": 276,
+  "lines": [
+   "- name: DSO-10 Build provenance (GitHub artifact attestation)",
+   "!  uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac…",
+   "  with:",
+   "    subject-name: ${{ env.IMAGE }}",
+   "    subject-digest: ${{ steps.push.outputs.digest }}",
+   "    push-to-registry: true"
+  ],
+  "title": "Keyless signing plus built-in attestations"
+ },
+ "classic-4-gl": {
+  "file": "gitlab/ci/classic.yml",
+  "start": 95,
+  "lines": [
+   "needs: [classic:build, classic:image-scan, classic:sbom]",
+   "id_tokens:",
+   "!  SIGSTORE_ID_TOKEN:              # keyless signing: no private key t…",
+   "!    aud: sigstore",
+   "script:",
+   "  - !reference [.cosign-install, script]",
+   "  - cosign login \"$CI_REGISTRY\" -u \"$CI_REGISTRY_USER\" -p \"$CI_REGIST…",
+   "  # DSO-10: sign the digest and attach the SBOM as a signed attestati…",
+   "  - cosign sign --yes \"$CLASSIC_REF\"",
+   "  - cosign attest --yes --type cyclonedx --predicate gl-sbom-classic.…"
+  ],
+  "title": "Keyless with an id_token (GitLab.com)"
+ },
+ "classic-4-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 348,
+  "lines": [
+   "displayName: DSO-10 Sign the image (key stays in Key Vault)",
+   "inputs:",
+   "  command: sign",
+   "  artifactRefs: $(IMAGE_REF)",
+   "  signatureFormat: cose",
+   "!  plugin: azureKeyVault",
+   "  akvPluginVersion: $(AKV_PLUGIN_VERSION)",
+   "  azurekvServiceConection: akv-signing       # sic: the task's input …",
+   "!  keyid: $(NOTATION_KEY_ID)"
+  ],
+  "title": "Notation with the key in Azure Key Vault"
+ },
+ "classic-4-jk": {
+  "file": "jenkins/Jenkinsfile.classic",
+  "start": 115,
+  "lines": [
+   "container('cosign') {",
+   "!    // DSO-10 JENKINS-ONLY: KMS key, not keyless (see dsoSign.groovy).",
+   "    dsoCloud('aws', [roleArn: env.AWS_ROLE]) {",
+   "!        script { dsoSign.sign(env.IMAGE_REF, env.SIGN_KEY, [cyclonedx…"
+  ],
+  "title": "Cosign with a cloud KMS key"
+ },
+ "classic-5-gh": {
+  "file": "github/.github/workflows/devsecops-classic.yml",
+  "start": 288,
+  "lines": [
+   "deploy:",
+   "  name: DSO-11..13 Approve, verify, deploy",
+   "  needs: package",
+   "  runs-on: ubuntu-latest",
+   "!  environment: production        # DSO-12: one recorded human approval",
+   "  permissions:",
+   "    contents: read",
+   "    id-token: write              # DSO-13: OIDC login to the cloud, n…",
+   "    attestations: read           # gh attestation verify",
+   "    packages: read"
+  ],
+  "title": "Environment with required reviewers"
+ },
+ "classic-5-gl": {
+  "file": "gitlab/ci/classic.yml",
+  "start": 114,
+  "lines": [
+   "image: $ALPINE_IMAGE",
+   "needs: [classic:build, classic:sign]",
+   "!when: manual                      # DSO-12: one recorded human decisi…",
+   "allow_failure: false              # the pipeline waits here instead o…",
+   "interruptible: false              # never cancel a deployment half-way",
+   "!resource_group: production        # one deployment at a time",
+   "environment:",
+   "!  name: production",
+   "  deployment_tier: production"
+  ],
+  "title": "Manual job on a protected environment"
+ },
+ "classic-5-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 386,
+  "lines": [
+   "#  STAGES 5 + 6 - RELEASE GATE and DEPLOY (DSO-11..13; AI-10)",
+   "!#  AZURE-DEVOPS-ONLY: the gate is NOT in this YAML. The environment n…",
+   "#  below carries its checks: Approvals (release group; AI risk owner …",
+   "!#  production-ai), Branch control (main only), Required template (this",
+   "#  file, by tag), Business hours, Exclusive lock, and optionally Invo…",
+   "#  REST API / Query Azure Monitor alerts. The stage waits until all p…"
+  ],
+  "title": "The gate is not in the YAML"
+ },
+ "classic-5-jk": {
+  "file": "jenkins/Jenkinsfile.classic",
+  "start": 137,
+  "lines": [
+   "stage('Release gate') {",
+   "    when { branch 'main' }",
+   "    options { timeout(time: 4, unit: 'HOURS') }      // unanswered = …",
+   "    input {",
+   "        message 'Deploy the signed image to production?'",
+   "        ok 'Deploy'",
+   "!        submitter 'release-approvers'",
+   "    }",
+   "    steps {",
+   "!        milestone(ordinal: 10, label: 'approved')     // older builds…"
+  ],
+  "title": "input step, guarded by folder RBAC"
+ },
+ "classic-6-gh": {
+  "file": "github/.github/workflows/devsecops-classic.yml",
+  "start": 323,
+  "lines": [
+   "- name: DSO-13 Log in to the cloud with OIDC",
+   "  # Replace with ONE of these, configured for workload identity feder…",
+   "!  #   AWS   -> aws-actions/configure-aws-credentials (role-to-assume)…",
+   "  #   Azure -> azure/login (client-id, tenant-id, subscription-id)   …",
+   "!  #   GCP   -> google-github-actions/auth (workload_identity_provider…",
+   "  #   OCI   -> OCI identity propagation / token exchange to OCI IAM  …"
+  ],
+  "title": "One OIDC token, every cloud"
+ },
+ "classic-6-gl": {
+  "file": "gitlab/ci/gitlab-native.yml",
+  "start": 36,
+  "lines": [
+   "!# DSO-13 alternative - deploy through the GitLab agent for Kubernetes.",
+   "!# The agent runs in the cluster and connects OUT to GitLab; this job …",
+   "!# selects the agent's context. No kubeconfig, cloud key or OIDC excha…",
+   "!# stored in CI. Authorise this project in the agent's config file:",
+   "!#   .gitlab/agents/<agent-name>/config.yaml -> ci_access: projects: […",
+   "# Manual, protected environment and resource_group: same gate as clas…",
+   "# -------------------------------------------------------------------…",
+   "!classic:deploy-via-agent:",
+   "  stage: deploy",
+   "  extends: .rules-classic-main"
+  ],
+  "title": "Agent for Kubernetes: CI holds no cluster key"
+ },
+ "classic-6-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 436,
+  "lines": [
+   "displayName: DSO-13 Deploy with workload identity federation (no stor…",
+   "inputs:",
+   "!  azureSubscription: azure-wif-prod  # the service connection IS the …",
+   "  scriptType: bash",
+   "  scriptLocation: inlineScript",
+   "!  addSpnToEnvironment: true          # exposes $idToken for other clo…"
+  ],
+  "title": "The service connection is the identity"
+ },
+ "classic-6-jk": {
+  "file": "jenkins/shared-library/vars/dsoCloud.groovy",
+  "start": 21,
+  "lines": [
+   "case 'aws':",
+   "    // The AWS CLI and SDKs read these two variables and call",
+   "    // AssumeRoleWithWebIdentity themselves.",
+   "!    withCredentials([file(credentialsId: 'oidc-aws', variable: 'AWS_W…",
+   "!        withEnv([\"AWS_ROLE_ARN=${cfg.roleArn}\", \"AWS_ROLE_SESSION_NAM…",
+   "            body()",
+   "        }",
+   "    }",
+   "    break"
+  ],
+  "title": "Jenkins is the identity provider"
+ },
+ "classic-7-gh": {
+  "file": "github/.github/workflows/devsecops-classic.yml",
+  "start": 349,
+  "lines": [
+   "run: |",
+   "  docker run --rm -v \"$PWD:/zap/wrk:rw\" ghcr.io/zaproxy/zaproxy:stabl…",
+   "!    zap-baseline.py -t \"${{ vars.STAGING_URL }}\" -r zap-report.html -I"
+  ],
+  "title": "ZAP baseline, SARIF into one Security tab"
+ },
+ "classic-7-gl": {
+  "file": "gitlab/ci/classic.yml",
+  "start": 150,
+  "lines": [
+   "# Passive baseline scan; fails on rules configured as FAIL (-I ignore…",
+   "- mkdir -p /zap/wrk",
+   "!- zap-baseline.py -t \"$STAGING_URL\" -r zap-report.html -I || rc=$?",
+   "- cp /zap/wrk/zap-report.html \"$CI_PROJECT_DIR/\" || true",
+   "- exit ${rc:-0}"
+  ],
+  "title": "ZAP, or GitLab's built-in DAST"
+ },
+ "classic-7-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 462,
+  "lines": [
+   "- job: dast",
+   "  displayName: DSO-14 OWASP ZAP baseline",
+   "  pool:",
+   "    vmImage: ubuntu-24.04",
+   "  steps:",
+   "    - checkout: none",
+   "    - script: |",
+   "        mkdir -p zap && chmod 777 zap",
+   "        docker run --rm -v \"$PWD/zap:/zap/wrk\" \"$(ZAP_IMAGE)\" \\",
+   "!          zap-baseline.py -t \"$(STAGING_URL)\" -r zap-report.html -J z…"
+  ],
+  "title": "ZAP, then health checks on the next stage"
+ },
+ "classic-7-jk": {
+  "file": "jenkins/Jenkinsfile.classic",
+  "start": 193,
+  "lines": [
+   "stage('DAST') {",
+   "    when { branch 'main' }",
+   "    agent {",
+   "        kubernetes {",
+   "            yamlFile 'jenkins/pod-templates/devsecops.yaml'",
+   "        }",
+   "    }",
+   "    steps {",
+   "        container('zap') {",
+   "!            sh 'mkdir -p zap && zap-baseline.py -t \"$STAGING_URL\" -r …"
+  ],
+  "title": "ZAP stage in its own pod"
+ },
+ "classic-8-gh": {
+  "file": "github/.github/dependabot.yml",
+  "start": 4,
+  "lines": [
+   "version: 2",
+   "updates:",
+   "!  - package-ecosystem: github-actions",
+   "    directory: /",
+   "    schedule:",
+   "      interval: weekly"
+  ],
+  "title": "Dependabot keeps pins and dependencies current"
+ },
+ "classic-8-gl": {
+  "file": "gitlab/policies/.gitlab/security-policies/policy.yml",
+  "start": 68,
+  "lines": [
+   "scan_execution_policy:",
+   "  - name: Built-in scanners on every MR and nightly",
+   "    description: Secret detection, SAST and dependency scanning, plus…",
+   "    enabled: true",
+   "    rules:",
+   "      - type: pipeline",
+   "        branch_type: all",
+   "!      - type: schedule",
+   "        branch_type: default",
+   "!        cadence: \"17 6 * * *\""
+  ],
+  "title": "Scheduled scans for every project"
+ },
+ "classic-8-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 131,
+  "lines": [
+   "# Defender for Cloud (DevOps security) reads SARIF from this artifact…",
+   "- publish: $(SARIF_DIR)",
+   "!  artifact: CodeAnalysisLogs",
+   "  condition: always()"
+  ],
+  "title": "SARIF for Defender for Cloud"
+ },
+ "classic-8-jk": {
+  "file": "jenkins/plugins.txt",
+  "start": 13,
+  "lines": [
+   "warnings-ng",
+   "junit",
+   "lockable-resources",
+   "pipeline-milestone-step",
+   "matrix-auth",
+   "!audit-trail",
+   "!prometheus"
+  ],
+  "title": "You run the operations side too"
+ },
+ "ai-2-gh": {
+  "file": "github/.github/workflows/devsecops-ai.yml",
+  "start": 141,
+  "lines": [
+   "!model_signing verify sigstore ${{ env.APP_DIR }}/models/agent-model \\",
+   "  --signature ${{ env.APP_DIR }}/models/agent-model.sig \\",
+   "!  --identity \"https://github.com/${{ github.repository }}/.github/wor…",
+   "!  --identity_provider https://token.actions.githubusercontent.com"
+  ],
+  "title": "Keyless model signature tied to the workflow"
+ },
+ "ai-2-gl": {
+  "file": "gitlab/ci/ai.yml",
+  "start": 45,
+  "lines": [
+   "ai:model-verify:",
+   "  stage: source",
+   "  extends: [.ai-python, .rules-ai]",
+   "  script:",
+   "    # AI-03: the hard gate. Every weight file must match the signatur…",
+   "    # this project's training pipeline (keyless, Sigstore) on the def…",
+   "!    - model_signing verify sigstore app-ai/models/agent-model",
+   "        --signature app-ai/models/agent-model.sig",
+   "!        --identity \"${CI_PROJECT_URL}//.gitlab-ci.yml@refs/heads/${CI…",
+   "!        --identity_provider \"${CI_SERVER_URL}\""
+  ],
+  "title": "Model signature verified against this project"
+ },
+ "ai-2-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 163,
+  "lines": [
+   "inlineScript: |",
+   "  set -euo pipefail",
+   "!  az keyvault key download --vault-name \"$(AKV_NAME)\" --name model-si…",
+   "    --encoding PEM --file model-signing.pub",
+   "!  model_signing verify key ${{ parameters.appDir }}/models/agent-mode…",
+   "    --signature ${{ parameters.appDir }}/models/agent-model.sig \\",
+   "    --public_key model-signing.pub"
+  ],
+  "title": "Model verified with a Key Vault public key"
+ },
+ "ai-2-jk": {
+  "file": "jenkins/Jenkinsfile.ai",
+  "start": 69,
+  "lines": [
+   "// JENKINS-ONLY: the trusted public key ships inside the",
+   "// security team's pinned library, not in the app repo.",
+   "!writeFile file: 'model-signing.pub', text: libraryResource('keys/mode…",
+   "container('python') {",
+   "    sh '''",
+   "        model_signing verify key \"$APP_DIR/models/agent-model\" \\",
+   "          --signature \"$APP_DIR/models/agent-model.sig\" \\",
+   "          --public_key model-signing.pub",
+   "    '''",
+   "}"
+  ],
+  "title": "Trusted key from the library, weights fingerprinted"
+ },
+ "ai-3-gh": {
+  "file": "github/.github/workflows/devsecops-ai.yml",
+  "start": 185,
+  "lines": [
+   "!# GITHUB-ONLY: models: read lets the job token call GitHub Models, so…",
+   "# eval and PR red-team suites need no stored model API key. promptfoo",
+   "# reaches it as an OpenAI-compatible endpoint (see app-ai/promptfooco…",
+   "!# apiBaseUrl https://models.github.ai/inference, apiKeyEnvar GITHUB_M…",
+   "permissions:",
+   "  contents: read",
+   "!  models: read",
+   "env:",
+   "!  GITHUB_MODELS_TOKEN: ${{ github.token }}"
+  ],
+  "title": "Evals on GitHub Models, no API key"
+ },
+ "ai-3-gl": {
+  "file": "gitlab/ci/ai.yml",
+  "start": 65,
+  "lines": [
+   ".model-key:",
+   "  secrets:",
+   "    TEST_MODEL_API_KEY:",
+   "!      gitlab_secrets_manager:",
+   "        name: test-model-api-key"
+  ],
+  "title": "Model key from Secrets Manager"
+ },
+ "ai-3-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 269,
+  "lines": [
+   "- task: AzureCLI@2",
+   "  inputs:",
+   "!    azureSubscription: azure-wif-foundry",
+   "    scriptType: bash",
+   "    scriptLocation: inlineScript",
+   "    inlineScript: |",
+   "!      python azure-devops/scripts/foundry_redteam.py \\",
+   "!        --project \"$(AZURE_AI_PROJECT)\" --max-asr 0.05 --objectives 5…",
+   "        --output reports/foundry-redteam.json"
+  ],
+  "title": "Foundry AI Red Teaming Agent"
+ },
+ "ai-3-jk": {
+  "file": "jenkins/Jenkinsfile.ai",
+  "start": 91,
+  "lines": [
+   "stage('Serve model') {",
+   "    steps {",
+   "        container('model') {",
+   "            sh '''",
+   "!                ollama create agent-model -f \"$APP_DIR/models/agent-m…",
+   "                ollama list"
+  ],
+  "title": "The model runs inside the build pod"
+ },
+ "ai-4-gh": {
+  "file": "github/.github/workflows/devsecops-ai.yml",
+  "start": 288,
+  "lines": [
+   "- name: AI-04 AIBOM as a GitHub attestation",
+   "!  uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.…",
+   "  with:",
+   "    subject-name: ${{ env.IMAGE }}",
+   "    subject-digest: ${{ steps.push.outputs.digest }}",
+   "!    predicate-type: https://cyclonedx.org/ml-bom",
+   "    predicate-path: aibom.cdx.json",
+   "    push-to-registry: true"
+  ],
+  "title": "AIBOM as a GitHub attestation"
+ },
+ "ai-4-gl": {
+  "file": "gitlab/ci/gitlab-native.yml",
+  "start": 20,
+  "lines": [
+   "needs: [ai:sign]",
+   "variables:",
+   "!  MLFLOW_TRACKING_URI: \"${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/ml…",
+   "secrets:",
+   "  # Project access token with the Developer role, stored in Secrets M…",
+   "  MLFLOW_TOKEN_FILE:",
+   "    gitlab_secrets_manager:",
+   "      name: mlflow-tracking-token",
+   "script:",
+   "  - export MLFLOW_TRACKING_TOKEN=\"$(cat \"$MLFLOW_TOKEN_FILE\" 2>/dev/n…"
+  ],
+  "title": "Signed model version in the Model Registry"
+ },
+ "ai-4-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 367,
+  "lines": [
+   "!attach() { ./oras attach --artifact-type \"$2\" --format go-template='{…",
+   "refs=\"$(attach sbom.cdx.json application/vnd.cyclonedx+json)\"",
+   "if [ -f aibom.cdx.json ]; then",
+   "  refs=\"$refs,$(attach aibom.cdx.json application/vnd.cyclonedx.mlbom…",
+   "fi",
+   "!echo \"##vso[task.setvariable variable=BOM_REFS]$refs\""
+  ],
+  "title": "AIBOM attached as an OCI referrer, then signed"
+ },
+ "ai-4-jk": {
+  "file": "jenkins/Jenkinsfile.ai",
+  "start": 177,
+  "lines": [
+   "dsoSign.sign(env.IMAGE_REF, env.SIGN_KEY,",
+   "!             [cyclonedx: 'sbom.cdx.json', 'https://cyclonedx.org/ml-b…"
+  ],
+  "title": "AIBOM attested with the KMS key"
+ },
+ "ai-5-gh": {
+  "file": "github/.github/workflows/devsecops-ai.yml",
+  "start": 325,
+  "lines": [
+   "  echo \"- Model signature verified: yes (AI-03)\"",
+   "  echo \"- Behaviour suites: llm-eval, redteam-pr, agent-security, rag…",
+   "!  echo \"- AIBOM attached as a signed attestation (AI-04)\"",
+   "  echo \"- Model card: app-ai/MODEL_CARD.md\"",
+   "!} >> \"$GITHUB_STEP_SUMMARY\""
+  ],
+  "title": "Evidence on the run page before approval"
+ },
+ "ai-5-gl": {
+  "file": "gitlab/ci/ai.yml",
+  "start": 200,
+  "lines": [
+   "image: $ALPINE_IMAGE",
+   "needs: [ai:build, ai:sign]",
+   "!when: manual",
+   "allow_failure: false",
+   "interruptible: false",
+   "resource_group: production-ai",
+   "environment:",
+   "!  name: production-ai",
+   "  deployment_tier: production",
+   "id_tokens:"
+  ],
+  "title": "Protected production-ai environment"
+ },
+ "ai-5-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 412,
+  "lines": [
+   "  echo \"## AI release evidence (AI-10)\"",
+   "  echo \"- Image: $(IMAGE_REF)\"",
+   "  echo \"- Model signature verified with the Key Vault key (AI-03)\"",
+   "  echo \"- Suites green: llm_eval, redteam_pr, Foundry red team, agent…",
+   "  echo \"- AIBOM attached and signed (AI-04)\"",
+   "} > evidence.md",
+   "!echo \"##vso[task.uploadsummary]$PWD/evidence.md\""
+  ],
+  "title": "Evidence on the run summary"
+ },
+ "ai-5-jk": {
+  "file": "jenkins/Jenkinsfile.ai",
+  "start": 197,
+  "lines": [
+   "stage('Release gate') {",
+   "    when { branch 'main' }",
+   "    options { timeout(time: 8, unit: 'HOURS') }",
+   "    input {",
+   "        message 'Approve the AI release? Evidence: model signature ve…",
+   "        ok 'Approve'",
+   "!        submitter 'release-approvers,ai-risk-owners'",
+   "        parameters {",
+   "!            string(name: 'AI_RISK_TICKET', defaultValue: '', descript…"
+  ],
+  "title": "Both groups can be required to submit"
+ },
+ "ai-7-gh": {
+  "file": "github/.github/workflows/ai-redteam-nightly.yml",
+  "start": 11,
+  "lines": [
+   "schedule:",
+   "!  - cron: \"17 6 * * *\"        # 06:17 UTC daily (off the top of the h…"
+  ],
+  "title": "Scheduled workflow, default branch only"
+ },
+ "ai-7-gl": {
+  "file": "gitlab/ci/redteam-nightly.yml",
+  "start": 17,
+  "lines": [
+   "# GITLAB-ONLY: staging key from Secrets Manager, scoped to the staging",
+   "# environment, so no other job can read it.",
+   "secrets:",
+   "  STAGING_MODEL_API_KEY:",
+   "!    gitlab_secrets_manager:",
+   "      name: staging-model-api-key"
+  ],
+  "title": "Staging key scoped to the nightly jobs"
+ },
+ "ai-7-ado": {
+  "file": "azure-devops/azure-pipelines-redteam-nightly.yml",
+  "start": 10,
+  "lines": [
+   "schedules:",
+   "  - cron: \"17 6 * * *\"            # UTC",
+   "    displayName: Nightly red team",
+   "    branches:",
+   "      include: [main]",
+   "!    always: true                  # run even when nothing changed: mo…"
+  ],
+  "title": "Schedule in YAML, scan history in Foundry"
+ },
+ "ai-7-jk": {
+  "file": "jenkins/Jenkinsfile.redteam-nightly",
+  "start": 18,
+  "lines": [
+   "triggers {",
+   "!    cron('H 6 * * *')            // H spreads load: a stable minute p…"
+  ],
+  "title": "Night runs on your own GPU nodes"
+ },
+ "break-gh": {
+  "file": "github/.github/workflows/devsecops-classic.yml",
+  "start": 76,
+  "lines": [
+   "# On a PR: scan base..head. On main: scan the pushed commits.",
+   "# --redact keeps the secret value out of the job log.",
+   "env:",
+   "  RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}'…",
+   "run: |",
+   "!  gitleaks git --log-opts=\"$RANGE\" --redact --exit-code 1 \\",
+   "    --report-format sarif --report-path gitleaks.sarif ."
+  ],
+  "log": [
+   "$ gitleaks git --log-opts=\"$RANGE\" --redact --exit-code 1 ...",
+   "Finding:  aws_access_key_id = REDACTED",
+   "RuleID:   aws-access-token",
+   "WRN leaks found: 1",
+   "Error: Process completed with exit code 1."
+  ]
+ },
+ "break-gl": {
+  "file": "gitlab/ci/source.yml",
+  "start": 32,
+  "lines": [
+   "# --redact keeps the secret out of the job log; exit 1 on any finding.",
+   "!- gitleaks git --log-opts=\"$RANGE\" --redact --exit-code 1",
+   "    --report-format junit --report-path reports/gitleaks.xml ."
+  ],
+  "log": [
+   "$ gitleaks git --log-opts=\"$RANGE\" --redact --exit-code 1 ...",
+   "Finding:  aws_access_key_id = REDACTED",
+   "RuleID:   aws-access-token",
+   "WRN leaks found: 1",
+   "ERROR: Job failed: exit code 1"
+  ]
+ },
+ "break-ado": {
+  "file": "azure-devops/templates/secure-pipeline.yml",
+  "start": 87,
+  "lines": [
+   "# PR builds (from a branch policy) scan only the PR's commits.",
+   "if [ -n \"${SYSTEM_PULLREQUEST_TARGETBRANCH:-}\" ]; then",
+   "  git fetch --no-tags origin \"${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/…",
+   "  RANGE=\"FETCH_HEAD..HEAD\"",
+   "else",
+   "  RANGE=\"HEAD~1..HEAD\"",
+   "fi",
+   "docker run --rm -v \"$PWD:/repo\" -v \"$(SARIF_DIR):/out\" -w /repo \"$(GI…",
+   "!  git --log-opts=\"$RANGE\" --redact --exit-code 1 \\",
+   "  --report-format sarif --report-path /out/gitleaks.sarif /repo"
+  ],
+  "log": [
+   "docker run ... gitleaks git --log-opts=\"$RANGE\" --redact --exit-code 1 ...",
+   "Finding:  aws_access_key_id = REDACTED",
+   "RuleID:   aws-access-token",
+   "WRN leaks found: 1",
+   "##[error]Bash exited with code '1'."
+  ]
+ },
+ "break-jk": {
+  "file": "jenkins/shared-library/vars/dsoSecrets.groovy",
+  "start": 13,
+  "lines": [
+   "!gitleaks git --log-opts='${range}' --redact --exit-code 1 \\\\",
+   "  --report-format sarif --report-path reports/gitleaks.sarif ."
+  ],
+  "log": [
+   "+ gitleaks git --log-opts='origin/main..HEAD' --redact --exit-code 1 ...",
+   "Finding:  aws_access_key_id = REDACTED",
+   "RuleID:   aws-access-token",
+   "WRN leaks found: 1",
+   "ERROR: script returned exit code 1",
+   "Finished: FAILURE"
+  ]
+ }
+}

@@ -1,0 +1,475 @@
+# =============================================================================
+#  Four-platform comparison - Azure DevOps: the SECURE EXTENDS TEMPLATE
+#
+#  AZURE-DEVOPS-ONLY: application pipelines do not define stages. They
+#  `extends:` this template and pass parameters. The template owns every
+#  security stage, and a "Required template" check on the production
+#  environments and service connections rejects any run that does not extend
+#  it. Those checks are configured on the resources (Pipelines > Environments >
+#  Approvals and checks), outside the YAML, so a pipeline author cannot edit
+#  or delete them.
+#
+#  Keep this file in a separate templates repository, owned by the security
+#  team, and reference it by tag (see azure-pipelines-*.yml).
+#
+#  Same 8 stages and control IDs as the GitHub, GitLab and Jenkins versions:
+#    1 Pre-flight DSO-01 · 2 Source DSO-02..05 (+AI-01..03) · 3 Test DSO-06 (+AI-05..09)
+#    4 Package DSO-07..10 (+AI-04) · 5 Release DSO-11..12 (+AI-10) · 6 Deploy DSO-13
+#    7 Verify DSO-14 · 8 Operate DSO-15 (outside CI)
+# =============================================================================
+
+parameters:
+  - name: appName                 # short name, used for the image repository
+    type: string
+  - name: appDir                  # folder with the app and its Dockerfile
+    type: string
+  - name: codeqlLanguages
+    type: string
+    default: java
+  - name: buildSteps              # the ONLY steps an app may contribute
+    type: stepList
+    default: []
+  - name: aiLane                  # true adds the AI-01..AI-10 jobs
+    type: boolean
+    default: false
+  - name: deployEnvironment       # an Environment with approvals and checks
+    type: string
+    default: production
+
+variables:
+  # DSO-01: every scanner image pinned. Add @sha256 digests before recording.
+  # These are template variables, not queue-time settable, so a run cannot swap them.
+  - name: GITLEAKS_IMAGE
+    value: ghcr.io/gitleaks/gitleaks:v8.30.1
+  - name: SEMGREP_IMAGE
+    value: semgrep/semgrep:1.185.0
+  - name: TRIVY_IMAGE
+    value: aquasec/trivy:0.76.2
+  - name: CHECKOV_IMAGE
+    value: bridgecrew/checkov:3.4.5
+  - name: ZAP_IMAGE
+    value: ghcr.io/zaproxy/zaproxy:stable          # pin a dated tag + digest before use
+  - name: NOTATION_VERSION
+    value: 1.3.2
+  - name: AKV_PLUGIN_VERSION
+    value: 1.2.1
+  - name: ORAS_VERSION
+    value: 1.3.6
+  - name: ACR
+    value: contosodevsecops.azurecr.io               # your registry
+  - name: IMAGE
+    value: $(ACR)/${{ parameters.appName }}
+  - name: SARIF_DIR
+    value: $(Build.ArtifactStagingDirectory)/sarif
+  # AI test keys come from a variable group linked to Key Vault. Only the AI
+  # jobs reference it, and the group itself can carry approvals and checks.
+  - ${{ if eq(parameters.aiLane, true) }}:
+      - group: ai-test-keys
+
+stages:
+  # ===========================================================================
+  #  STAGE 2 - SOURCE (DSO-02..05; AI-01..03)
+  # ===========================================================================
+  - stage: Source
+    jobs:
+      - job: scanners
+        displayName: DSO-02..05 secrets, SAST, SCA, IaC
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - checkout: self
+            fetchDepth: 0                 # gitleaks needs history for the PR range
+            persistCredentials: false     # the job token is not left in .git/config
+
+          - script: |
+              set -euo pipefail
+              mkdir -p "$(SARIF_DIR)"
+              # PR builds (from a branch policy) scan only the PR's commits.
+              if [ -n "${SYSTEM_PULLREQUEST_TARGETBRANCH:-}" ]; then
+                git fetch --no-tags origin "${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
+                RANGE="FETCH_HEAD..HEAD"
+              else
+                RANGE="HEAD~1..HEAD"
+              fi
+              docker run --rm -v "$PWD:/repo" -v "$(SARIF_DIR):/out" -w /repo "$(GITLEAKS_IMAGE)" \
+                git --log-opts="$RANGE" --redact --exit-code 1 \
+                --report-format sarif --report-path /out/gitleaks.sarif /repo
+            displayName: DSO-02 gitleaks (only this change's commits, redacted)
+
+          - script: |
+              docker run --rm -v "$PWD:/src" -v "$(SARIF_DIR):/out" -w /src "$(SEMGREP_IMAGE)" \
+                semgrep scan --config p/default --config p/owasp-top-ten \
+                --severity ERROR --error --sarif --output /out/semgrep.sarif
+            displayName: DSO-03 Semgrep (pinned rulesets, error severity gates)
+
+          - script: |
+              docker run --rm -v "$PWD:/src" -v "$(SARIF_DIR):/out" "$(TRIVY_IMAGE)" \
+                fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+                --format sarif --output /out/trivy-fs.sarif /src/${{ parameters.appDir }}
+            displayName: DSO-04 Trivy fs (fixable High/Critical fail)
+
+          - script: |
+              docker run --rm -v "$PWD:/src" -v "$(SARIF_DIR):/out" -w /src "$(CHECKOV_IMAGE)" \
+                -d /src --framework dockerfile kubernetes terraform \
+                -o cli -o sarif --output-file-path console,/out
+            displayName: DSO-05 Checkov IaC
+
+          # AZURE-DEVOPS-ONLY: GitHub Advanced Security for Azure DevOps.
+          # Dependency scanning is GitHub's engine running inside Azure Repos;
+          # alerts appear under Repos > Advanced Security and as PR annotations.
+          - task: AdvancedSecurity-Dependency-Scanning@1
+            displayName: DSO-04 Advanced Security dependency scanning
+
+          # Third-party SARIF (all four tools above) goes into the same
+          # Advanced Security code scanning alerts. Runs even when a gate failed.
+          - task: AdvancedSecurity-Publish@1
+            displayName: Publish all SARIF to Advanced Security
+            condition: always()
+            inputs:
+              SarifsInputDirectory: $(SARIF_DIR)
+
+          # Defender for Cloud (DevOps security) reads SARIF from this artifact name.
+          - publish: $(SARIF_DIR)
+            artifact: CodeAnalysisLogs
+            condition: always()
+
+      - ${{ if eq(parameters.aiLane, true) }}:
+          - job: ai_source
+            displayName: AI-01..03 data, model scan, model signature
+            pool:
+              vmImage: ubuntu-24.04
+            steps:
+              - checkout: self
+                lfs: true                     # model weights live in Git LFS
+                persistCredentials: false
+              - task: UsePythonVersion@0
+                inputs:
+                  versionSpec: '3.12'         # modelscan 0.8.8 needs Python < 3.13
+              - script: pip install --require-hashes -r ${{ parameters.appDir }}/requirements-ci.lock
+                displayName: Install hash-pinned CI dependencies
+              - script: pytest ${{ parameters.appDir }}/tests/data --junitxml=reports/ai-data.xml
+                displayName: AI-01 Data validation (schema, label balance, PII)
+              - script: modelscan -p ${{ parameters.appDir }}/models -r json -o reports/modelscan.json
+                displayName: AI-02 modelscan (reads, never loads; one layer only)
+              # AZURE-DEVOPS-ONLY difference: public Sigstore does not accept
+              # Azure DevOps tokens, so the model is signed by the training
+              # pipeline with a Key Vault key and verified here with its public key.
+              - task: AzureCLI@2
+                displayName: AI-03 Verify the model signature (public key from Key Vault)
+                inputs:
+                  azureSubscription: azure-wif-readonly     # workload identity federation
+                  scriptType: bash
+                  scriptLocation: inlineScript
+                  inlineScript: |
+                    set -euo pipefail
+                    az keyvault key download --vault-name "$(AKV_NAME)" --name model-signing \
+                      --encoding PEM --file model-signing.pub
+                    model_signing verify key ${{ parameters.appDir }}/models/agent-model \
+                      --signature ${{ parameters.appDir }}/models/agent-model.sig \
+                      --public_key model-signing.pub
+              - task: PublishTestResults@2
+                condition: always()
+                inputs:
+                  testResultsFormat: JUnit
+                  testResultsFiles: reports/ai-*.xml
+
+  # ===========================================================================
+  #  STAGE 3 - TEST (DSO-06; AI-05..09)
+  # ===========================================================================
+  - stage: Test
+    dependsOn: Source
+    jobs:
+      - job: build_test
+        displayName: DSO-06 build, tests, CodeQL
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - checkout: self
+            persistCredentials: false
+          - task: AdvancedSecurity-Codeql-Init@1
+            inputs:
+              languages: ${{ parameters.codeqlLanguages }}
+              querysuite: security-extended
+          # AZURE-DEVOPS-ONLY: the app's build steps are filtered at compile
+          # time. Inline scripts are refused, so an app cannot smuggle an
+          # unreviewed `curl | sh` into the secure template.
+          - ${{ each step in parameters.buildSteps }}:
+              - ${{ each pair in step }}:
+                  ${{ if or(eq(pair.key, 'script'), eq(pair.key, 'bash'), eq(pair.key, 'pwsh'), eq(pair.key, 'powershell'), eq(pair.value, 'CmdLine@2'), eq(pair.value, 'Bash@3'), eq(pair.value, 'PowerShell@2')) }}:
+                    'Inline scripts are not allowed in buildSteps': error
+                  ${{ else }}:
+                    ${{ pair.key }}: ${{ pair.value }}
+          - task: AdvancedSecurity-Codeql-Analyze@1
+          - task: PublishTestResults@2
+            displayName: Test results to the Tests tab
+            condition: always()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: '**/TEST-*.xml'
+              failTaskOnFailedTests: true
+
+      - ${{ if eq(parameters.aiLane, true) }}:
+          - job: ai_suites
+            displayName: AI-05..09 behaviour suites
+            pool:
+              vmImage: ubuntu-24.04
+            strategy:
+              matrix:
+                llm_eval:          # AI-05 quality regression
+                  CMD: npx --yes promptfoo@0.125.1 eval -c ${{ parameters.appDir }}/promptfooconfig.yaml --output reports/llm-eval.json
+                redteam_pr:        # AI-06 small PR red team (ASI01)
+                  CMD: npx --yes promptfoo@0.125.1 redteam run -c ${{ parameters.appDir }}/redteam-pr.yaml --output reports/redteam.json
+                agent_security:    # AI-07 ASI02, 03, 05, 07, 08, 09
+                  CMD: pytest ${{ parameters.appDir }}/tests/agent_security --junitxml=reports/ai-agent.xml
+                rag:               # AI-08 ASI06, tenant isolation
+                  CMD: pytest ${{ parameters.appDir }}/tests/rag --junitxml=reports/ai-rag.xml
+                guardrails:        # AI-09 known bypasses stay blocked
+                  CMD: pytest ${{ parameters.appDir }}/tests/guardrails --junitxml=reports/ai-guardrails.xml
+            steps:
+              - checkout: self
+                persistCredentials: false
+              - task: UsePythonVersion@0
+                inputs:
+                  versionSpec: '3.12'
+              - task: UseNode@1
+                inputs:
+                  version: '22.x'
+              - script: pip install --require-hashes -r ${{ parameters.appDir }}/requirements-ci.lock
+              - script: |
+                  mkdir -p reports
+                  $(CMD)
+                displayName: Run suite (non-zero exit = threshold breached)
+                env:
+                  MODEL_API_KEY: $(test-model-api-key)    # secret from the Key Vault-linked group
+              - task: PublishTestResults@2
+                condition: always()
+                inputs:
+                  testResultsFormat: JUnit
+                  testResultsFiles: reports/ai-*.xml
+              - publish: reports
+                artifact: ai-$(System.JobName)
+                condition: always()
+
+          # AZURE-DEVOPS-ONLY: Microsoft Foundry AI Red Teaming Agent
+          # (azure-ai-evaluation[redteam], built on PyRIT). It authenticates
+          # with the pipeline's workload identity, so no model key is stored,
+          # scores the attack success rate (ASR), and keeps the scorecard in
+          # the Foundry project. The script fails the job above the threshold.
+          - job: foundry_redteam
+            displayName: AI-06 Foundry AI Red Teaming Agent
+            pool:
+              vmImage: ubuntu-24.04
+            steps:
+              - checkout: self
+                persistCredentials: false
+              - task: UsePythonVersion@0
+                inputs:
+                  versionSpec: '3.12'
+              - script: pip install --require-hashes -r ${{ parameters.appDir }}/requirements-ci.lock
+              - task: AzureCLI@2
+                inputs:
+                  azureSubscription: azure-wif-foundry
+                  scriptType: bash
+                  scriptLocation: inlineScript
+                  inlineScript: |
+                    python azure-devops/scripts/foundry_redteam.py \
+                      --project "$(AZURE_AI_PROJECT)" --max-asr 0.05 --objectives 5 \
+                      --output reports/foundry-redteam.json
+              - publish: reports
+                artifact: ai-foundry-redteam
+                condition: always()
+
+  # ===========================================================================
+  #  STAGE 4 - PACKAGE (DSO-07..10; AI-04). Main branch only.
+  # ===========================================================================
+  - stage: Package
+    dependsOn: Test
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: package
+        displayName: DSO-07..10 build, scan, SBOM, sign
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - checkout: self
+            lfs: ${{ parameters.aiLane }}
+            persistCredentials: false
+
+          - task: Docker@2
+            displayName: Log in to ACR (service connection uses workload identity)
+            inputs:
+              command: login
+              containerRegistry: acr-wif
+
+          - task: Docker@2
+            displayName: DSO-07 Build and push
+            inputs:
+              command: buildAndPush
+              containerRegistry: acr-wif
+              repository: ${{ parameters.appName }}
+              Dockerfile: ${{ parameters.appDir }}/Dockerfile
+              buildContext: ${{ parameters.appDir }}
+              tags: $(Build.BuildId)
+
+          - script: |
+              ref=$(docker inspect --format='{{index .RepoDigests 0}}' "$(IMAGE):$(Build.BuildId)")
+              echo "##vso[task.setvariable variable=IMAGE_REF;isOutput=true]$ref"
+              echo "##vso[task.setvariable variable=IMAGE_REF]$ref"
+              echo "From here on everything uses $ref, never a tag."
+            name: digest
+            displayName: DSO-07 Capture the immutable digest
+
+          - script: |
+              docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$(TRIVY_IMAGE)" \
+                image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$(IMAGE_REF)"
+            displayName: DSO-08 Trivy image scan
+
+          - script: |
+              docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "$(TRIVY_IMAGE)" \
+                image --format cyclonedx --output /out/sbom.cdx.json "$(IMAGE_REF)"
+            displayName: DSO-09 CycloneDX SBOM
+
+          - ${{ if eq(parameters.aiLane, true) }}:
+              - task: UsePythonVersion@0
+                inputs:
+                  versionSpec: '3.12'
+              - script: python shared/scripts/build_aibom.py --app ${{ parameters.appDir }} --output aibom.cdx.json
+                displayName: AI-04 AI bill of materials (CycloneDX ML-BOM)
+
+          # AZURE-DEVOPS-ONLY: Notation (Notary Project) with the signing key in
+          # Azure Key Vault. Public Sigstore does not accept Azure DevOps OIDC
+          # tokens, so keyless Cosign is not available here.
+          - task: Notation@0
+            displayName: Install Notation
+            inputs:
+              command: install
+              version: $(NOTATION_VERSION)
+          - task: Notation@0
+            displayName: DSO-10 Sign the image (key stays in Key Vault)
+            inputs:
+              command: sign
+              artifactRefs: $(IMAGE_REF)
+              signatureFormat: cose
+              plugin: azureKeyVault
+              akvPluginVersion: $(AKV_PLUGIN_VERSION)
+              azurekvServiceConection: akv-signing       # sic: the task's input name
+              keyid: $(NOTATION_KEY_ID)
+
+          # SBOM (and AIBOM) are attached to the image as OCI referrers in ACR,
+          # then each one is signed with the same Key Vault key.
+          - script: |
+              set -euo pipefail
+              v="$(ORAS_VERSION)"
+              curl -sSLo oras.tgz "https://github.com/oras-project/oras/releases/download/v${v}/oras_${v}_linux_amd64.tar.gz"
+              curl -sSLo oras.sha "https://github.com/oras-project/oras/releases/download/v${v}/oras_${v}_checksums.txt"
+              grep " oras_${v}_linux_amd64.tar.gz$" oras.sha | sed 's/oras_.*/oras.tgz/' | sha256sum -c -
+              tar -xzf oras.tgz oras
+              attach() { ./oras attach --artifact-type "$2" --format go-template='{{.reference}}' "$(IMAGE_REF)" "$1"; }
+              refs="$(attach sbom.cdx.json application/vnd.cyclonedx+json)"
+              if [ -f aibom.cdx.json ]; then
+                refs="$refs,$(attach aibom.cdx.json application/vnd.cyclonedx.mlbom+json)"
+              fi
+              echo "##vso[task.setvariable variable=BOM_REFS]$refs"
+            displayName: DSO-09 + AI-04 Attach SBOM/AIBOM to the image (ORAS referrers)
+          - task: Notation@0
+            displayName: Sign the attached BOMs
+            inputs:
+              command: sign
+              artifactRefs: $(BOM_REFS)
+              signatureFormat: cose
+              plugin: azureKeyVault
+              akvPluginVersion: $(AKV_PLUGIN_VERSION)
+              azurekvServiceConection: akv-signing
+              keyid: $(NOTATION_KEY_ID)
+
+  # ===========================================================================
+  #  STAGES 5 + 6 - RELEASE GATE and DEPLOY (DSO-11..13; AI-10)
+  #  AZURE-DEVOPS-ONLY: the gate is NOT in this YAML. The environment named
+  #  below carries its checks: Approvals (release group; AI risk owner for
+  #  production-ai), Branch control (main only), Required template (this
+  #  file, by tag), Business hours, Exclusive lock, and optionally Invoke
+  #  REST API / Query Azure Monitor alerts. The stage waits until all pass.
+  # ===========================================================================
+  - stage: Deploy
+    dependsOn: Package
+    variables:
+      IMAGE_REF: $[ stageDependencies.Package.package.outputs['digest.IMAGE_REF'] ]
+    jobs:
+      - deployment: deploy
+        displayName: DSO-11..13 verify, then deploy the digest
+        pool:
+          vmImage: ubuntu-24.04
+        environment: ${{ parameters.deployEnvironment }}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self               # deployment jobs do not check out by default
+                  persistCredentials: false
+                - ${{ if eq(parameters.aiLane, true) }}:
+                    - script: |
+                        {
+                          echo "## AI release evidence (AI-10)"
+                          echo "- Image: $(IMAGE_REF)"
+                          echo "- Model signature verified with the Key Vault key (AI-03)"
+                          echo "- Suites green: llm_eval, redteam_pr, Foundry red team, agent, RAG, guardrails"
+                          echo "- AIBOM attached and signed (AI-04)"
+                        } > evidence.md
+                        echo "##vso[task.uploadsummary]$PWD/evidence.md"
+                      displayName: AI-10 Evidence on the run summary
+                - task: Docker@2
+                  inputs:
+                    command: login
+                    containerRegistry: acr-wif
+                - task: Notation@0
+                  inputs:
+                    command: install
+                    version: $(NOTATION_VERSION)
+                - task: Notation@0
+                  displayName: DSO-11 Refuse anything not signed with our Key Vault certificate
+                  inputs:
+                    command: verify
+                    artifactRefs: $(IMAGE_REF)
+                    trustPolicy: $(Build.SourcesDirectory)/azure-devops/notation/trustpolicy.json
+                    trustStore: $(Build.SourcesDirectory)/azure-devops/notation/truststore
+                - task: AzureCLI@2
+                  displayName: DSO-13 Deploy with workload identity federation (no stored secret)
+                  inputs:
+                    azureSubscription: azure-wif-prod  # the service connection IS the identity
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    addSpnToEnvironment: true          # exposes $idToken for other clouds
+                    inlineScript: |
+                      set -euo pipefail
+                      # Azure (AKS):
+                      echo "az aks get-credentials -g rg-app -n aks-prod && kubectl set image deployment/app app=$(IMAGE_REF)"
+                      # AWS (EKS): use AWSShellScript@1 with an AWS Toolkit service
+                      #   connection that has "use OIDC" ticked (toolkit 1.15+), or
+                      #   exchange $idToken with sts assume-role-with-web-identity.
+                      # GCP (GKE): workload identity federation; write $idToken to a file
+                      #   and point an external_account credential file at it.
+                      # OCI (OKE): OCI IAM token exchange with $idToken.
+                      # Trust the issuer and subject shown on the service connection page.
+
+  # ===========================================================================
+  #  STAGE 7 - VERIFY: DAST against staging (DSO-14)
+  #  AZURE-DEVOPS-ONLY option: put a "Query Azure Monitor alerts" check on the
+  #  next environment so promotion also waits for live health signals.
+  # ===========================================================================
+  - stage: Verify
+    dependsOn: Deploy
+    jobs:
+      - job: dast
+        displayName: DSO-14 OWASP ZAP baseline
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - checkout: none
+          - script: |
+              mkdir -p zap && chmod 777 zap
+              docker run --rm -v "$PWD/zap:/zap/wrk" "$(ZAP_IMAGE)" \
+                zap-baseline.py -t "$(STAGING_URL)" -r zap-report.html -J zap-report.json
+            displayName: ZAP baseline (warnings fail only if configured in rules)
+          - publish: zap
+            artifact: zap-report
+            condition: always()

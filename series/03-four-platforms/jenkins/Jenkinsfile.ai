@@ -1,0 +1,243 @@
+// =============================================================================
+//  Four-platform comparison - Jenkins, AI pipeline (Python agent + RAG)
+//  Same stages as Jenkinsfile.classic, plus the AI lane:
+//    AI-01..03 data, modelscan, model signature (key from the shared library)
+//    AI-05..09 promptfoo + pytest suites against a model served IN the build pod
+//    AI-04     AIBOM, attested with the KMS key, archived and fingerprinted
+//    AI-10     approval by release approvers AND AI risk owners
+// =============================================================================
+
+@Library('devsecops-lib@v1.4.0') _
+
+pipeline {
+    agent none
+
+    options {
+        disableConcurrentBuilds(abortPrevious: true)
+        buildDiscarder(logRotator(numToKeepStr: '50', artifactNumToKeepStr: '20'))
+        timestamps()
+    }
+
+    environment {
+        APP_DIR    = 'app-ai'
+        IMAGE      = '123456789012.dkr.ecr.ca-central-1.amazonaws.com/devsecops/ai'
+        SIGN_KEY   = 'awskms:///alias/devsecops-signing'
+        AWS_ROLE   = 'arn:aws:iam::123456789012:role/jenkins-devsecops'
+        AWS_REGION = 'ca-central-1'
+        // The PR suites talk to the model served inside this pod.
+        MODEL_BASE_URL = 'http://localhost:11434/v1'
+    }
+
+    stages {
+        stage('AI CI') {
+            agent {
+                kubernetes {
+                    yamlFile 'jenkins/pod-templates/ai-gpu.yaml'
+                }
+            }
+            options { timeout(time: 90, unit: 'MINUTES') }
+            stages {
+                stage('Install') {
+                    steps {
+                        container('python') {
+                            sh 'pip install --require-hashes -r "$APP_DIR/requirements-ci.lock"'
+                        }
+                    }
+                }
+
+                // =============================================================
+                //  STAGE 2 - AI SOURCE (AI-01..03)
+                // =============================================================
+                stage('AI-01 Data') {
+                    steps {
+                        container('python') {
+                            sh 'pytest "$APP_DIR/tests/data" --junitxml=reports/ai-data.xml'
+                        }
+                    }
+                }
+                stage('AI-02 Model scan') {
+                    steps {
+                        container('python') {
+                            // Reads model files without loading them. One layer
+                            // only: a 2026 proof of concept bypassed modelscan 0.8.8.
+                            sh 'modelscan -p "$APP_DIR/models" -r json -o reports/modelscan.json'
+                        }
+                    }
+                }
+                stage('AI-03 Model signature') {
+                    steps {
+                        // JENKINS-ONLY: the trusted public key ships inside the
+                        // security team's pinned library, not in the app repo.
+                        writeFile file: 'model-signing.pub', text: libraryResource('keys/model-signing.pub')
+                        container('python') {
+                            sh '''
+                                model_signing verify key "$APP_DIR/models/agent-model" \
+                                  --signature "$APP_DIR/models/agent-model.sig" \
+                                  --public_key model-signing.pub
+                            '''
+                        }
+                        // JENKINS-ONLY: fingerprint the weights. Jenkins then shows
+                        // every build, in any job, that used these exact files.
+                        fingerprint "${env.APP_DIR}/models/agent-model/**"
+                    }
+                }
+
+                // =============================================================
+                //  STAGE 3 - AI TEST (AI-05..09)
+                //  JENKINS-ONLY: the model runs in the 'model' sidecar on a GPU
+                //  node, so prompts and outputs never leave the network and the
+                //  PR suites need no model API key.
+                // =============================================================
+                stage('Serve model') {
+                    steps {
+                        container('model') {
+                            sh '''
+                                ollama create agent-model -f "$APP_DIR/models/agent-model/Modelfile"
+                                ollama list
+                            '''
+                        }
+                    }
+                }
+                stage('Behaviour suites') {
+                    parallel {
+                        stage('AI-05 promptfoo eval') {
+                            steps {
+                                container('node') {
+                                    sh 'mkdir -p reports && npx --yes promptfoo@0.125.1 eval -c "$APP_DIR/promptfooconfig.yaml" --output reports/llm-eval.json'
+                                }
+                            }
+                        }
+                        stage('AI-06 PR red team') {
+                            steps {
+                                container('node') {
+                                    sh 'mkdir -p reports && npx --yes promptfoo@0.125.1 redteam run -c "$APP_DIR/redteam-pr.yaml" --output reports/redteam.json'
+                                }
+                            }
+                        }
+                        stage('AI-07..09 pytest suites') {
+                            // agent_security: ASI02, 03, 05, 07, 08, 09 · rag: ASI06 · guardrails: ASI01
+                            steps {
+                                container('python') {
+                                    sh '''
+                                        for s in agent_security rag guardrails; do
+                                          pytest "$APP_DIR/tests/$s" --junitxml="reports/ai-$s.xml" || rc=1
+                                        done
+                                        exit ${rc:-0}
+                                    '''
+                                }
+                            }
+                        }
+                    }
+                    post {
+                        always {
+                            junit testResults: 'reports/ai-*.xml', allowEmptyResults: true
+                            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+                        }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        //  STAGE 2-4 for the image: same scanners as classic, then AIBOM
+        // =====================================================================
+        stage('Package') {
+            when { branch 'main' }
+            agent {
+                kubernetes {
+                    yamlFile 'jenkins/pod-templates/devsecops.yaml'
+                }
+            }
+            options { timeout(time: 45, unit: 'MINUTES') }
+            environment { DOCKER_CONFIG = "${env.WORKSPACE}/.docker" }
+            steps {
+                container('gitleaks') { dsoSecrets() }
+                container('semgrep') { script { dsoScan.sast() } }
+                container('trivy') { script { dsoScan.sca(env.APP_DIR) } }
+                container('cloud') { dsoRegistryLogin(env.AWS_ROLE, env.AWS_REGION, env.IMAGE.tokenize('/')[0]) }
+                container('buildkit') {
+                    sh '''
+                        buildctl-daemonless.sh build --frontend dockerfile.v0 \
+                          --local context="$APP_DIR" --local dockerfile="$APP_DIR" \
+                          --output type=image,name="$IMAGE:$BUILD_NUMBER",push=true \
+                          --metadata-file metadata.json
+                    '''
+                }
+                script {
+                    env.IMAGE_REF = "${env.IMAGE}@${readJSON(file: 'metadata.json')['containerimage.digest']}"
+                }
+                container('trivy') { script { dsoScan.image(env.IMAGE_REF) } }
+                container('cloud') {
+                    // AI-04 AIBOM: model + weight hashes, datasets, prompts, guardrails, tools.
+                    sh 'python3 shared/scripts/build_aibom.py --app "$APP_DIR" --output aibom.cdx.json'
+                }
+                container('cosign') {
+                    dsoCloud('aws', [roleArn: env.AWS_ROLE]) {
+                        script {
+                            dsoSign.sign(env.IMAGE_REF, env.SIGN_KEY,
+                                         [cyclonedx: 'sbom.cdx.json', 'https://cyclonedx.org/ml-bom': 'aibom.cdx.json'])
+                        }
+                    }
+                }
+                archiveArtifacts artifacts: 'sbom.cdx.json,aibom.cdx.json', fingerprint: true
+                writeFile file: 'image-ref.txt', text: env.IMAGE_REF
+                stash name: 'release', includes: 'image-ref.txt,aibom.cdx.json'
+            }
+            post {
+                always {
+                    recordIssues(enabledForFailure: true,
+                                 tools: [sarif(pattern: 'reports/*.sarif', id: 'security', name: 'Security findings')])
+                }
+            }
+        }
+
+        // =====================================================================
+        //  STAGE 5 - ONE APPROVAL FOR CODE RISK AND AI RISK (AI-10)
+        // =====================================================================
+        stage('Release gate') {
+            when { branch 'main' }
+            options { timeout(time: 8, unit: 'HOURS') }
+            input {
+                message 'Approve the AI release? Evidence: model signature verified (AI-03), suites green (AI-05..09), AIBOM signed (AI-04). See this build page.'
+                ok 'Approve'
+                submitter 'release-approvers,ai-risk-owners'
+                parameters {
+                    string(name: 'AI_RISK_TICKET', defaultValue: '', description: 'AI risk register entry')
+                }
+            }
+            steps {
+                echo "AI risk ticket: ${AI_RISK_TICKET}"
+                milestone(ordinal: 10, label: 'approved')
+            }
+        }
+
+        stage('Deploy') {
+            when { branch 'main' }
+            agent {
+                kubernetes {
+                    yamlFile 'jenkins/pod-templates/devsecops.yaml'
+                }
+            }
+            options {
+                lock(resource: 'production-ai')
+                timeout(time: 30, unit: 'MINUTES')
+            }
+            environment { DOCKER_CONFIG = "${env.WORKSPACE}/.docker" }
+            steps {
+                unstash 'release'
+                script { env.IMAGE_REF = readFile('image-ref.txt').trim() }
+                container('cloud') { dsoRegistryLogin(env.AWS_ROLE, env.AWS_REGION, env.IMAGE.tokenize('/')[0]) }
+                container('cosign') {
+                    dsoCloud('aws', [roleArn: env.AWS_ROLE]) {
+                        script { dsoSign.verify(env.IMAGE_REF, env.SIGN_KEY, ['cyclonedx', 'https://cyclonedx.org/ml-bom']) }
+                    }
+                }
+                container('cloud') {
+                    dsoCloud('aws', [roleArn: env.AWS_ROLE]) {
+                        sh 'echo "kubectl -n ai set image deployment/agent app=$IMAGE_REF"'
+                    }
+                }
+            }
+        }
+    }
+}

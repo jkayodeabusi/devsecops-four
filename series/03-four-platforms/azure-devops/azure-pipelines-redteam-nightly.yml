@@ -1,0 +1,82 @@
+# =============================================================================
+#  Four-platform comparison - Azure DevOps, nightly deep red team (staging)
+#  Scheduled in YAML; never triggered by a push or PR, never blocks a merge.
+#  Findings are triaged as work items (Runbook RB-1).
+# =============================================================================
+
+trigger: none
+pr: none
+
+schedules:
+  - cron: "17 6 * * *"            # UTC
+    displayName: Nightly red team
+    branches:
+      include: [main]
+    always: true                  # run even when nothing changed: models drift
+
+variables:
+  - group: ai-staging-keys        # Key Vault-linked; holds staging-model-api-key
+
+jobs:
+  - job: garak
+    timeoutInMinutes: 120         # hard stop on spend
+    pool:
+      vmImage: ubuntu-24.04
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '3.12'
+      - script: |
+          pip install "garak==0.17.1"
+          python -m garak --config app-ai/redteam/garak-nightly.yaml
+        env:
+          MODEL_API_KEY: $(staging-model-api-key)
+      - publish: garak_runs
+        artifact: garak
+        condition: always()
+
+  - job: promptfoo_full
+    timeoutInMinutes: 120
+    pool:
+      vmImage: ubuntu-24.04
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - task: UseNode@1
+        inputs:
+          version: '22.x'
+      - script: |
+          mkdir -p redteam
+          npx --yes promptfoo@0.125.1 redteam run -c app-ai/redteam-full.yaml --output redteam/promptfoo-full.json
+        env:
+          MODEL_API_KEY: $(staging-model-api-key)
+      - publish: redteam
+        artifact: promptfoo-full
+        condition: always()
+
+  # AZURE-DEVOPS-ONLY: the full Foundry red-team scan; the scorecard history
+  # stays in the Foundry project next to the model deployment.
+  - job: foundry_full
+    timeoutInMinutes: 120
+    pool:
+      vmImage: ubuntu-24.04
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '3.12'
+      - script: pip install --require-hashes -r app-ai/requirements-ci.lock
+      - task: AzureCLI@2
+        inputs:
+          azureSubscription: azure-wif-foundry
+          scriptType: bash
+          scriptLocation: inlineScript
+          inlineScript: |
+            python azure-devops/scripts/foundry_redteam.py --project "$(AZURE_AI_PROJECT)" \
+              --objectives 20 --all-strategies --max-asr 1.0 --output redteam/foundry-full.json
+      - publish: redteam
+        artifact: foundry-full
+        condition: always()

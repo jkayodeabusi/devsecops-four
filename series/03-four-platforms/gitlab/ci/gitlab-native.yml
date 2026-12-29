@@ -1,0 +1,65 @@
+# =============================================================================
+#  GITLAB-ONLY features used in the four-platform comparison
+#   - Model Registry (every tier): register the signed model version and link
+#     it to the pipeline that produced it (AI-04).
+#   - GitLab agent for Kubernetes: a pull-based deploy option, so the CI job
+#     never holds cluster credentials (DSO-13).
+#  Enforcement that developers cannot delete (pipeline execution policy,
+#  merge request approval policy, scan execution policy) is NOT here: it lives
+#  in a separate security policy project, see ../policies/.
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# AI-04 - register the model version in the GitLab Model Registry.
+# The registry speaks the MLflow client protocol, so the script below uses
+# the standard MLflow client pointed at this project.
+# ---------------------------------------------------------------------------
+ai:register-model:
+  stage: package
+  extends: [.ai-python, .rules-ai-main]
+  needs: [ai:sign]
+  variables:
+    MLFLOW_TRACKING_URI: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/ml/mlflow"
+  secrets:
+    # Project access token with the Developer role, stored in Secrets Manager.
+    MLFLOW_TOKEN_FILE:
+      gitlab_secrets_manager:
+        name: mlflow-tracking-token
+  script:
+    - export MLFLOW_TRACKING_TOKEN="$(cat "$MLFLOW_TOKEN_FILE" 2>/dev/null || echo "$MLFLOW_TOKEN_FILE")"
+    # Model name, version (from MODEL_CARD.md), weight hashes and the image
+    # digest are recorded; the version is tagged with this CI job, so the
+    # registry links back to the job, pipeline and merge request.
+    - python scripts/register_model.py --model-dir app-ai/models/agent-model --image "$AI_REF" --aibom aibom.cdx.json
+
+# ---------------------------------------------------------------------------
+# DSO-13 alternative - deploy through the GitLab agent for Kubernetes.
+# The agent runs in the cluster and connects OUT to GitLab; this job only
+# selects the agent's context. No kubeconfig, cloud key or OIDC exchange is
+# stored in CI. Authorise this project in the agent's config file:
+#   .gitlab/agents/<agent-name>/config.yaml -> ci_access: projects: [{ id: <this project> }]
+# Manual, protected environment and resource_group: same gate as classic:deploy.
+# ---------------------------------------------------------------------------
+classic:deploy-via-agent:
+  stage: deploy
+  extends: .rules-classic-main
+  image: $ALPINE_IMAGE
+  needs: [classic:build, classic:sign]
+  when: manual
+  allow_failure: true               # optional path; classic:deploy remains the default gate
+  interruptible: false
+  resource_group: production
+  environment:
+    name: production
+    deployment_tier: production
+  id_tokens:
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+  script:
+    - !reference [.cosign-install, script]
+    - cosign verify "$CLASSIC_REF"
+        --certificate-identity "${CI_PROJECT_URL}//.gitlab-ci.yml@refs/heads/${CI_DEFAULT_BRANCH}"
+        --certificate-oidc-issuer "${CI_SERVER_URL}"
+    # kubectl from a pinned image or package; context name = <agent project path>:<agent name>
+    - echo "kubectl config use-context ${CI_PROJECT_PATH}:prod-agent"
+    - echo "kubectl -n app set image deployment/classic app=$CLASSIC_REF"

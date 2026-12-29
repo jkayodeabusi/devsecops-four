@@ -1,0 +1,67 @@
+# =============================================================================
+#  Episode 1B (recap beat) - Nightly deep red team against STAGING
+#  The PR pipeline runs a small, fast red-team set. The broad sweep is slow
+#  and costs model tokens, so it runs once a night against the deployed app.
+#  Findings open an issue for triage (Runbook RB-1); they do not block a PR.
+# =============================================================================
+
+name: ai-redteam-nightly
+
+on:
+  schedule:
+    - cron: "17 6 * * *"        # 06:17 UTC daily (off the top of the hour)
+  workflow_dispatch: {}          # also runnable on demand
+
+permissions:
+  contents: read
+
+jobs:
+  garak:
+    name: garak broad probe sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 120         # hard stop on spend
+    environment: staging         # scoped secrets for the staging endpoint only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install garak 0.17.1
+        run: pip install "garak==0.17.1"
+      - name: Probe the staging endpoint (injection, jailbreak, leakage, encoding)
+        # Target, probes and report path are kept in a versioned config file,
+        # so the sweep is reviewable and repeatable.
+        env:
+          STAGING_API_KEY: ${{ secrets.STAGING_MODEL_API_KEY }}
+        run: python -m garak --config app-ai/redteam/garak-nightly.yaml
+      - name: Keep the garak report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: garak-report
+          path: garak_runs/
+
+  promptfoo-full:
+    name: promptfoo full red team (all plugins and strategies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Full sweep, multi-turn strategies included
+        env:
+          STAGING_API_KEY: ${{ secrets.STAGING_MODEL_API_KEY }}
+        run: npx --yes promptfoo@0.125.1 redteam run -c app-ai/redteam-full.yaml --output redteam-full.json
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: promptfoo-full
+          path: redteam-full.json

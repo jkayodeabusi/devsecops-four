@@ -1,0 +1,36 @@
+# =============================================================================
+#  Jenkins Kubernetes agent pod for the AI lane.
+#  JENKINS-ONLY: the model under test runs INSIDE the build pod on a GPU node
+#  (Ollama sidecar on localhost:11434). Red-team prompts and model outputs
+#  never leave your network, and no model API key is needed for the PR suites.
+#  DSO-01: add @sha256 digests to every image before recording.
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    purpose: devsecops-ai
+spec:
+  automountServiceAccountToken: false
+  nodeSelector:
+    accelerator: nvidia                  # your GPU node pool label
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+  containers:
+    - name: model                        # serves the model weights from the workspace
+      image: ollama/ollama:v0.40.16
+      ports:
+        - containerPort: 11434
+      resources:
+        limits:
+          nvidia.com/gpu: 1
+    - name: python                       # pytest, modelscan, model_signing, garak
+      image: python:3.12-slim-bookworm   # modelscan 0.8.8 needs Python < 3.13
+      command: ["sleep"]
+      args: ["infinity"]
+    - name: node                         # promptfoo
+      image: node:22-bookworm-slim
+      command: ["sleep"]
+      args: ["infinity"]

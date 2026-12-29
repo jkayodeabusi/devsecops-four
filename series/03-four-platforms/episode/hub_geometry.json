@@ -1,0 +1,1223 @@
+{
+ "canvas": [
+  1920,
+  1080
+ ],
+ "zones": {
+  "delivery": [
+   40,
+   140,
+   600,
+   790
+  ],
+  "gates": [
+   680,
+   140,
+   840,
+   790
+  ]
+ },
+ "nodes": {
+  "repo": {
+   "x": 300,
+   "y": 280,
+   "kind": "server",
+   "color": "56595E",
+   "label": "above"
+  },
+  "dev": {
+   "x": 300,
+   "y": 520,
+   "kind": "laptop",
+   "label": "belowleft"
+  },
+  "cluster": {
+   "x": 300,
+   "y": 780,
+   "kind": "cloud",
+   "label": "below"
+  },
+  "hub": {
+   "x": 1100,
+   "y": 520,
+   "kind": "hub"
+  },
+  "top": {
+   "x": 1100,
+   "y": 260,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "right"
+  },
+  "build": {
+   "x": 1100,
+   "y": 780,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "right"
+  },
+  "right": {
+   "x": 1400,
+   "y": 520,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "below"
+  }
+ },
+ "lanes": {
+  "dev>repo": {
+   "pts": [
+    [
+     300,
+     426
+    ],
+    [
+     300,
+     352
+    ]
+   ],
+   "badge": [
+    354,
+    389
+   ]
+  },
+  "repo>hub": {
+   "pts": [
+    [
+     380,
+     268
+    ],
+    [
+     900,
+     268
+    ],
+    [
+     900,
+     470
+    ],
+    [
+     958,
+     470
+    ]
+   ],
+   "badge": [
+    640,
+    228
+   ]
+  },
+  "hub>top": {
+   "pts": [
+    [
+     1076,
+     448
+    ],
+    [
+     1076,
+     344
+    ]
+   ],
+   "badge": [
+    1026,
+    396
+   ]
+  },
+  "top>hub": {
+   "pts": [
+    [
+     1124,
+     344
+    ],
+    [
+     1124,
+     448
+    ]
+   ],
+   "badge": [
+    1174,
+    396
+   ]
+  },
+  "hub>build": {
+   "pts": [
+    [
+     1076,
+     592
+    ],
+    [
+     1076,
+     696
+    ]
+   ],
+   "badge": [
+    1026,
+    644
+   ]
+  },
+  "build>hub": {
+   "pts": [
+    [
+     1124,
+     696
+    ],
+    [
+     1124,
+     592
+    ]
+   ],
+   "badge": [
+    1174,
+    644
+   ]
+  },
+  "hub>right": {
+   "pts": [
+    [
+     1242,
+     496
+    ],
+    [
+     1306,
+     496
+    ]
+   ],
+   "badge": [
+    1274,
+    448
+   ]
+  },
+  "right>hub": {
+   "pts": [
+    [
+     1306,
+     544
+    ],
+    [
+     1242,
+     544
+    ]
+   ],
+   "badge": [
+    1274,
+    592
+   ]
+  },
+  "hub>cluster": {
+   "pts": [
+    [
+     958,
+     555
+    ],
+    [
+     560,
+     555
+    ],
+    [
+     560,
+     770
+    ],
+    [
+     424,
+     770
+    ]
+   ],
+   "badge": [
+    516,
+    690
+   ]
+  },
+  "cluster>hub": {
+   "pts": [
+    [
+     424,
+     802
+    ],
+    [
+     600,
+     802
+    ],
+    [
+     600,
+     588
+    ],
+    [
+     958,
+     588
+    ]
+   ],
+   "badge": [
+    646,
+    720
+   ]
+  },
+  "hub>dev": {
+   "pts": [
+    [
+     958,
+     520
+    ],
+    [
+     474,
+     520
+    ]
+   ],
+   "badge": [
+    720,
+    484
+   ]
+  },
+  "cluster>dev": {
+   "pts": [
+    [
+     300,
+     712
+    ],
+    [
+     300,
+     610
+    ]
+   ],
+   "badge": [
+    354,
+    662
+   ]
+  }
+ },
+ "versions": {
+  "gh-classic": {
+   "name": "Classic pipeline",
+   "platform": "GitHub Actions",
+   "hub": [
+    "GitHub",
+    "Actions"
+   ],
+   "kicker": "GitHub Actions · classic pipeline",
+   "sub": "classic pipeline",
+   "zone": [
+    "Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "Code scanners",
+     "CodeQL · gitleaks"
+    ],
+    "build": [
+     "Build & sign",
+     "Trivy · SBOM · attest"
+    ],
+    "right": [
+     "Approval gate",
+     "env reviewers"
+    ],
+    "dev": [
+     "Developer",
+     ""
+    ],
+    "repo": [
+     "GitHub repo",
+     "pull request"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Open a PR",
+     "A developer pushes a branch and opens a pull request"
+    ],
+    [
+     "repo",
+     "hub",
+     "Pipeline starts",
+     "The pull request starts the workflows; actions are pinned by SHA"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan the code",
+     "Scan for secrets, code flaws, risky dependencies and IaC"
+    ],
+    [
+     "top",
+     "hub",
+     "Findings in Security tab",
+     "Every tool's SARIF lands in the Security tab; a High finding fails"
+    ],
+    [
+     "hub",
+     "build",
+     "Build the image",
+     "On main, the code becomes a container image"
+    ],
+    [
+     "build",
+     "hub",
+     "Scan, SBOM, sign",
+     "The image is scanned, gets an SBOM, is signed keylessly and attested"
+    ],
+    [
+     "hub",
+     "right",
+     "Wait for approval",
+     "Deploy waits on the production environment"
+    ],
+    [
+     "right",
+     "hub",
+     "Approved",
+     "A required reviewer approves; GitHub records who"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy with OIDC",
+     "Deploy with an OIDC token (id-token: write). No cloud keys stored"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Signature verified",
+     "cosign and gh attestation verify: only this workflow's image ships"
+    ],
+    [
+     "hub",
+     "dev",
+     "PR shows green",
+     "The PR shows green checks and every finding"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Watch production",
+     "Scanning and monitoring keep watching production"
+    ]
+   ]
+  },
+  "gh-ai": {
+   "name": "AI workload",
+   "platform": "GitHub Actions",
+   "hub": [
+    "GitHub",
+    "Actions"
+   ],
+   "kicker": "GitHub Actions · AI workload lane",
+   "sub": "for AI workloads",
+   "zone": [
+    "AI Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "AI checks",
+     "modelscan · model-signing"
+    ],
+    "build": [
+     "Red team tests",
+     "GitHub Models · promptfoo"
+    ],
+    "right": [
+     "Risk sign-off",
+     "AIBOM attestation"
+    ],
+    "dev": [
+     "ML engineer",
+     ""
+    ],
+    "repo": [
+     "GitHub repo",
+     "code · model · prompts"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [
+    "top",
+    "build",
+    "right"
+   ],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Push code + model",
+     "An ML engineer opens a pull request with code, model and prompts"
+    ],
+    [
+     "repo",
+     "hub",
+     "AI lane starts",
+     "The AI lane starts beside the classic stages"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan + verify model",
+     "Scan the model files and verify the model's signature"
+    ],
+    [
+     "top",
+     "hub",
+     "Model gate",
+     "Unsigned or unsafe model? The pipeline stops here"
+    ],
+    [
+     "hub",
+     "build",
+     "Red team the AI",
+     "Attack the AI: prompt injection, jailbreaks, tool misuse"
+    ],
+    [
+     "build",
+     "hub",
+     "Tool misuse caught",
+     "Agent called a tool it should not? The test fails"
+    ],
+    [
+     "hub",
+     "right",
+     "AIBOM to risk owner",
+     "The AI bill of materials goes to the AI risk owner"
+    ],
+    [
+     "right",
+     "hub",
+     "One approval",
+     "One protected-environment approval covers code and AI risk"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy, own identity",
+     "Deploy the AI app with an OIDC token (id-token: write). No cloud keys stored"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Verified model runs",
+     "Only the verified model and image run"
+    ],
+    [
+     "hub",
+     "dev",
+     "Green + evidence",
+     "The merge request shows green, with the AI evidence attached"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Nightly red team",
+     "A scheduled pipeline keeps red-teaming staging every night"
+    ]
+   ]
+  },
+  "gl-classic": {
+   "name": "Classic pipeline",
+   "platform": "GitLab CI/CD",
+   "hub": [
+    "GitLab",
+    "CI/CD"
+   ],
+   "kicker": "GitLab CI/CD · classic pipeline",
+   "sub": "classic pipeline",
+   "zone": [
+    "Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "Code scanners",
+     "gitleaks · policy jobs"
+    ],
+    "build": [
+     "Build & sign",
+     "Trivy · SBOM · Cosign"
+    ],
+    "right": [
+     "Approval gate",
+     "protected env"
+    ],
+    "dev": [
+     "Developer",
+     ""
+    ],
+    "repo": [
+     "GitLab project",
+     "merge request"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Open a MR",
+     "A developer pushes a branch and opens a merge request"
+    ],
+    [
+     "repo",
+     "hub",
+     "Pipeline starts",
+     "The MR starts the pipeline; policy jobs are injected first"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan the code",
+     "Scan for secrets, code flaws, risky dependencies and IaC"
+    ],
+    [
+     "top",
+     "hub",
+     "Findings in the MR",
+     "Findings land in the MR; an approval policy can require security"
+    ],
+    [
+     "hub",
+     "build",
+     "Build the image",
+     "On main, the code becomes a container image"
+    ],
+    [
+     "build",
+     "hub",
+     "Scan, SBOM, sign",
+     "The image is scanned, gets an SBOM and is signed keylessly"
+    ],
+    [
+     "hub",
+     "right",
+     "Wait for approval",
+     "Deploy waits on a protected environment"
+    ],
+    [
+     "right",
+     "hub",
+     "Approved",
+     "An allowed deployer approves, and GitLab records who"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy with OIDC",
+     "Deploy with an OIDC id_token. No cloud keys are stored"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Signature verified",
+     "Only the image this pipeline signed is deployed"
+    ],
+    [
+     "hub",
+     "dev",
+     "MR shows green",
+     "The merge request shows the pipeline and every report"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Watch production",
+     "Scanning and monitoring keep watching production"
+    ]
+   ]
+  },
+  "gl-ai": {
+   "name": "AI workload",
+   "platform": "GitLab CI/CD",
+   "hub": [
+    "GitLab",
+    "CI/CD"
+   ],
+   "kicker": "GitLab CI/CD · AI workload lane",
+   "sub": "for AI workloads",
+   "zone": [
+    "AI Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "AI checks",
+     "modelscan · model-signing"
+    ],
+    "build": [
+     "Red team tests",
+     "promptfoo · agent · RAG"
+    ],
+    "right": [
+     "Risk sign-off",
+     "Model Registry"
+    ],
+    "dev": [
+     "ML engineer",
+     ""
+    ],
+    "repo": [
+     "GitLab project",
+     "code · model · prompts"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [
+    "top",
+    "build",
+    "right"
+   ],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Push code + model",
+     "An ML engineer opens a merge request with code, model and prompts"
+    ],
+    [
+     "repo",
+     "hub",
+     "AI lane starts",
+     "The AI lane starts beside the classic stages"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan + verify model",
+     "Scan the model files and verify the model's signature"
+    ],
+    [
+     "top",
+     "hub",
+     "Model gate",
+     "Unsigned or unsafe model? The pipeline stops here"
+    ],
+    [
+     "hub",
+     "build",
+     "Red team the AI",
+     "Attack the AI: prompt injection, jailbreaks, tool misuse"
+    ],
+    [
+     "build",
+     "hub",
+     "Tool misuse caught",
+     "Agent called a tool it should not? The test fails"
+    ],
+    [
+     "hub",
+     "right",
+     "AIBOM to risk owner",
+     "The AI bill of materials goes to the AI risk owner"
+    ],
+    [
+     "right",
+     "hub",
+     "One approval",
+     "One protected-environment approval covers code and AI risk"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy, own identity",
+     "Deploy the AI app with an OIDC id_token. No cloud keys are stored"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Verified model runs",
+     "Only the verified model and image run"
+    ],
+    [
+     "hub",
+     "dev",
+     "Green + evidence",
+     "The merge request shows green, with the AI evidence attached"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Nightly red team",
+     "A scheduled pipeline keeps red-teaming staging every night"
+    ]
+   ]
+  },
+  "ado-classic": {
+   "name": "Classic pipeline",
+   "platform": "Azure DevOps",
+   "hub": [
+    "Azure",
+    "Pipelines"
+   ],
+   "kicker": "Azure DevOps · classic pipeline",
+   "sub": "classic pipeline",
+   "zone": [
+    "Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "Code scanners",
+     "Advanced Security"
+    ],
+    "build": [
+     "Build & sign",
+     "Trivy · Notation"
+    ],
+    "right": [
+     "Env checks",
+     "approvals · template"
+    ],
+    "dev": [
+     "Developer",
+     ""
+    ],
+    "repo": [
+     "Azure Repo",
+     "pull request"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Open a PR",
+     "A developer pushes a branch and opens a pull request"
+    ],
+    [
+     "repo",
+     "hub",
+     "Pipeline starts",
+     "Build validation runs the pipeline; it must extend the security template"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan the code",
+     "Scan for secrets, code flaws, risky dependencies and IaC"
+    ],
+    [
+     "top",
+     "hub",
+     "Alerts on the PR",
+     "Findings in Advanced Security and as PR annotations; a High fails"
+    ],
+    [
+     "hub",
+     "build",
+     "Build the image",
+     "On main, the code becomes a container image"
+    ],
+    [
+     "build",
+     "hub",
+     "Scan, SBOM, sign",
+     "The image is scanned, gets an SBOM and is signed with a Key Vault key"
+    ],
+    [
+     "hub",
+     "right",
+     "Wait for approval",
+     "The stage waits for the environment's checks"
+    ],
+    [
+     "right",
+     "hub",
+     "Approved",
+     "Approvers sign off; the checks live outside the YAML"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy with OIDC",
+     "Deploy through a workload identity service connection"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Signature verified",
+     "Notation verify: only our Key Vault certificate is trusted"
+    ],
+    [
+     "hub",
+     "dev",
+     "PR shows green",
+     "The PR shows the build validation result and every alert"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Watch production",
+     "Scanning and monitoring keep watching production"
+    ]
+   ]
+  },
+  "ado-ai": {
+   "name": "AI workload",
+   "platform": "Azure DevOps",
+   "hub": [
+    "Azure",
+    "Pipelines"
+   ],
+   "kicker": "Azure DevOps · AI workload lane",
+   "sub": "for AI workloads",
+   "zone": [
+    "AI Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "AI checks",
+     "modelscan · KV key"
+    ],
+    "build": [
+     "Red team tests",
+     "Foundry · promptfoo"
+    ],
+    "right": [
+     "Risk sign-off",
+     "AIBOM + approvals"
+    ],
+    "dev": [
+     "ML engineer",
+     ""
+    ],
+    "repo": [
+     "Azure Repo",
+     "code · model · prompts"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [
+    "top",
+    "build",
+    "right"
+   ],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Push code + model",
+     "An ML engineer opens a pull request with code, model and prompts"
+    ],
+    [
+     "repo",
+     "hub",
+     "AI lane starts",
+     "The AI lane starts beside the classic stages"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan + verify model",
+     "Scan the model files and verify the model's signature"
+    ],
+    [
+     "top",
+     "hub",
+     "Model gate",
+     "Unsigned or unsafe model? The pipeline stops here"
+    ],
+    [
+     "hub",
+     "build",
+     "Red team the AI",
+     "Attack the AI: prompt injection, jailbreaks, tool misuse"
+    ],
+    [
+     "build",
+     "hub",
+     "Tool misuse caught",
+     "Agent called a tool it should not? The test fails"
+    ],
+    [
+     "hub",
+     "right",
+     "AIBOM to risk owner",
+     "The AI bill of materials goes to the AI risk owner"
+    ],
+    [
+     "right",
+     "hub",
+     "One approval",
+     "One protected-environment approval covers code and AI risk"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy, own identity",
+     "Deploy the AI app through a workload identity service connection"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Verified model runs",
+     "Only the verified model and image run"
+    ],
+    [
+     "hub",
+     "dev",
+     "Green + evidence",
+     "The merge request shows green, with the AI evidence attached"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Nightly red team",
+     "A scheduled pipeline keeps red-teaming staging every night"
+    ]
+   ]
+  },
+  "jk-classic": {
+   "name": "Classic pipeline",
+   "platform": "Jenkins",
+   "hub": [
+    "Jenkins",
+    ""
+   ],
+   "kicker": "Jenkins · classic pipeline",
+   "sub": "classic pipeline",
+   "zone": [
+    "Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "Code scanners",
+     "pods · Warnings NG"
+    ],
+    "build": [
+     "Build & sign",
+     "Trivy · Cosign + KMS"
+    ],
+    "right": [
+     "input step",
+     "release-approvers"
+    ],
+    "dev": [
+     "Developer",
+     ""
+    ],
+    "repo": [
+     "Git repo",
+     "PR or branch"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Open a PR",
+     "A developer pushes a branch and opens a pull request"
+    ],
+    [
+     "repo",
+     "hub",
+     "Pipeline starts",
+     "The multibranch job builds it with the pinned shared library"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan the code",
+     "Scan for secrets, code flaws, risky dependencies and IaC"
+    ],
+    [
+     "top",
+     "hub",
+     "Security findings view",
+     "Warnings NG shows every SARIF; scanner exit codes gate"
+    ],
+    [
+     "hub",
+     "build",
+     "Build the image",
+     "On main, the code becomes a container image"
+    ],
+    [
+     "build",
+     "hub",
+     "Scan, SBOM, sign",
+     "The image is scanned, gets an SBOM and is signed with a KMS key"
+    ],
+    [
+     "hub",
+     "right",
+     "Wait for approval",
+     "The input step waits; no agent pod is held"
+    ],
+    [
+     "right",
+     "hub",
+     "Approved",
+     "Only release-approvers can submit (folder RBAC)"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy with OIDC",
+     "Jenkins mints its own OIDC token for the cloud"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Signature verified",
+     "cosign verify with the KMS key: only our signature passes"
+    ],
+    [
+     "hub",
+     "dev",
+     "PR shows green",
+     "The build page shows tests, findings and fingerprints"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Watch production",
+     "Scanning and monitoring keep watching production"
+    ]
+   ]
+  },
+  "jk-ai": {
+   "name": "AI workload",
+   "platform": "Jenkins",
+   "hub": [
+    "Jenkins",
+    ""
+   ],
+   "kicker": "Jenkins · AI workload lane",
+   "sub": "for AI workloads",
+   "zone": [
+    "AI Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "AI checks",
+     "modelscan · lib key"
+    ],
+    "build": [
+     "Red team tests",
+     "local GPU · garak"
+    ],
+    "right": [
+     "Risk sign-off",
+     "ai-risk-owners"
+    ],
+    "dev": [
+     "ML engineer",
+     ""
+    ],
+    "repo": [
+     "Git repo",
+     "code · model · prompts"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [
+    "top",
+    "build",
+    "right"
+   ],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Push code + model",
+     "An ML engineer opens a pull request with code, model and prompts"
+    ],
+    [
+     "repo",
+     "hub",
+     "AI lane starts",
+     "The AI lane starts beside the classic stages"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan + verify model",
+     "Scan the model files and verify the model's signature"
+    ],
+    [
+     "top",
+     "hub",
+     "Model gate",
+     "Unsigned or unsafe model? The pipeline stops here"
+    ],
+    [
+     "hub",
+     "build",
+     "Red team the AI",
+     "Attack the AI: prompt injection, jailbreaks, tool misuse"
+    ],
+    [
+     "build",
+     "hub",
+     "Tool misuse caught",
+     "Agent called a tool it should not? The test fails"
+    ],
+    [
+     "hub",
+     "right",
+     "AIBOM to risk owner",
+     "The AI bill of materials goes to the AI risk owner"
+    ],
+    [
+     "right",
+     "hub",
+     "One approval",
+     "One protected-environment approval covers code and AI risk"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy, own identity",
+     "Jenkins mints its own OIDC token for the cloud"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Verified model runs",
+     "Only the verified model and image run"
+    ],
+    [
+     "hub",
+     "dev",
+     "Green + evidence",
+     "The merge request shows green, with the AI evidence attached"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Nightly red team",
+     "A scheduled pipeline keeps red-teaming staging every night"
+    ]
+   ]
+  }
+ }
+}

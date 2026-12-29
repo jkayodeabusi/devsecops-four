@@ -1,0 +1,511 @@
+{
+ "canvas": [
+  1920,
+  1080
+ ],
+ "zones": {
+  "delivery": [
+   40,
+   140,
+   600,
+   790
+  ],
+  "gates": [
+   680,
+   140,
+   840,
+   790
+  ]
+ },
+ "nodes": {
+  "repo": {
+   "x": 300,
+   "y": 280,
+   "kind": "server",
+   "color": "56595E",
+   "label": "above"
+  },
+  "dev": {
+   "x": 300,
+   "y": 520,
+   "kind": "laptop",
+   "label": "belowleft"
+  },
+  "cluster": {
+   "x": 300,
+   "y": 780,
+   "kind": "cloud",
+   "label": "below"
+  },
+  "hub": {
+   "x": 1100,
+   "y": 520,
+   "kind": "hub"
+  },
+  "top": {
+   "x": 1100,
+   "y": 260,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "right"
+  },
+  "build": {
+   "x": 1100,
+   "y": 780,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "right"
+  },
+  "right": {
+   "x": 1400,
+   "y": 520,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "below"
+  }
+ },
+ "lanes": {
+  "dev>repo": {
+   "pts": [
+    [
+     300,
+     426
+    ],
+    [
+     300,
+     352
+    ]
+   ],
+   "badge": [
+    354,
+    389
+   ]
+  },
+  "repo>hub": {
+   "pts": [
+    [
+     380,
+     268
+    ],
+    [
+     900,
+     268
+    ],
+    [
+     900,
+     470
+    ],
+    [
+     958,
+     470
+    ]
+   ],
+   "badge": [
+    640,
+    228
+   ]
+  },
+  "hub>top": {
+   "pts": [
+    [
+     1076,
+     448
+    ],
+    [
+     1076,
+     344
+    ]
+   ],
+   "badge": [
+    1026,
+    396
+   ]
+  },
+  "top>hub": {
+   "pts": [
+    [
+     1124,
+     344
+    ],
+    [
+     1124,
+     448
+    ]
+   ],
+   "badge": [
+    1174,
+    396
+   ]
+  },
+  "hub>build": {
+   "pts": [
+    [
+     1076,
+     592
+    ],
+    [
+     1076,
+     696
+    ]
+   ],
+   "badge": [
+    1026,
+    644
+   ]
+  },
+  "build>hub": {
+   "pts": [
+    [
+     1124,
+     696
+    ],
+    [
+     1124,
+     592
+    ]
+   ],
+   "badge": [
+    1174,
+    644
+   ]
+  },
+  "hub>right": {
+   "pts": [
+    [
+     1242,
+     496
+    ],
+    [
+     1306,
+     496
+    ]
+   ],
+   "badge": [
+    1274,
+    448
+   ]
+  },
+  "right>hub": {
+   "pts": [
+    [
+     1306,
+     544
+    ],
+    [
+     1242,
+     544
+    ]
+   ],
+   "badge": [
+    1274,
+    592
+   ]
+  },
+  "hub>cluster": {
+   "pts": [
+    [
+     958,
+     555
+    ],
+    [
+     560,
+     555
+    ],
+    [
+     560,
+     770
+    ],
+    [
+     424,
+     770
+    ]
+   ],
+   "badge": [
+    516,
+    690
+   ]
+  },
+  "cluster>hub": {
+   "pts": [
+    [
+     424,
+     802
+    ],
+    [
+     600,
+     802
+    ],
+    [
+     600,
+     588
+    ],
+    [
+     958,
+     588
+    ]
+   ],
+   "badge": [
+    646,
+    720
+   ]
+  },
+  "hub>dev": {
+   "pts": [
+    [
+     958,
+     520
+    ],
+    [
+     474,
+     520
+    ]
+   ],
+   "badge": [
+    720,
+    484
+   ]
+  },
+  "cluster>dev": {
+   "pts": [
+    [
+     300,
+     712
+    ],
+    [
+     300,
+     610
+    ]
+   ],
+   "badge": [
+    354,
+    662
+   ]
+  }
+ },
+ "versions": {
+  "classic": {
+   "name": "Classic pipeline",
+   "kicker": "GitLab CI/CD · Part 2 · Episode 2A",
+   "sub": "classic pipeline",
+   "zone": [
+    "Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "Code scanners",
+     "gitleaks · Semgrep · Checkov"
+    ],
+    "build": [
+     "Build & sign",
+     "Trivy · SBOM · Cosign"
+    ],
+    "right": [
+     "Approval gate",
+     "protected env"
+    ],
+    "dev": [
+     "Developer",
+     ""
+    ],
+    "repo": [
+     "GitLab project",
+     "merge request"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Open a merge request",
+     "A developer pushes a branch and opens a merge request"
+    ],
+    [
+     "repo",
+     "hub",
+     "Pipeline starts",
+     "The merge request starts a GitLab CI/CD pipeline"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan the code",
+     "Scan for secrets, code flaws, risky dependencies and IaC"
+    ],
+    [
+     "top",
+     "hub",
+     "Findings in the MR",
+     "Findings land in the merge request; a High finding fails"
+    ],
+    [
+     "hub",
+     "build",
+     "Build the image",
+     "On the default branch, the code becomes a container image"
+    ],
+    [
+     "build",
+     "hub",
+     "Scan, SBOM, sign",
+     "The image is scanned, gets an SBOM and is signed keylessly"
+    ],
+    [
+     "hub",
+     "right",
+     "Wait for approval",
+     "Deploy waits on a protected environment"
+    ],
+    [
+     "right",
+     "hub",
+     "Approved",
+     "An allowed deployer approves, and GitLab records who"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy with OIDC",
+     "Deploy with an OIDC id_token. No cloud keys are stored"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Signature verified",
+     "Only the image this pipeline signed is deployed"
+    ],
+    [
+     "hub",
+     "dev",
+     "MR shows green",
+     "The merge request shows the pipeline and every report"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Watch production",
+     "Scanning and monitoring keep watching production"
+    ]
+   ]
+  },
+  "ai": {
+   "name": "AI workload",
+   "kicker": "GitLab CI/CD · Part 2 · Episode 2B",
+   "sub": "for AI workloads",
+   "zone": [
+    "AI Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "AI checks",
+     "modelscan · model-signing"
+    ],
+    "build": [
+     "Red team tests",
+     "promptfoo · agent · RAG"
+    ],
+    "right": [
+     "AI risk sign-off",
+     "AIBOM + protected env"
+    ],
+    "dev": [
+     "ML engineer",
+     ""
+    ],
+    "repo": [
+     "GitLab project",
+     "code · model · prompts"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [
+    "top",
+    "build",
+    "right"
+   ],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Push code + model",
+     "Code, model weights and prompts arrive in one merge request"
+    ],
+    [
+     "repo",
+     "hub",
+     "AI lane starts",
+     "The same pipeline starts, now with an AI lane"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan + verify model",
+     "Scan the model files and verify the model's signature"
+    ],
+    [
+     "top",
+     "hub",
+     "Model gate",
+     "Unsigned or unsafe model? The pipeline stops here"
+    ],
+    [
+     "hub",
+     "build",
+     "Red team the AI",
+     "Attack the AI: prompt injection, jailbreaks, tool misuse"
+    ],
+    [
+     "build",
+     "hub",
+     "Tool misuse caught",
+     "Agent called a tool it should not? The test fails"
+    ],
+    [
+     "hub",
+     "right",
+     "AIBOM to risk owner",
+     "The AI bill of materials goes to the AI risk owner"
+    ],
+    [
+     "right",
+     "hub",
+     "One approval",
+     "One protected-environment approval covers code and AI risk"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy, own identity",
+     "Deploy the signed image; the agent runs on its own identity"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Verified model runs",
+     "Only the verified model and image run"
+    ],
+    [
+     "hub",
+     "dev",
+     "Green + evidence",
+     "The merge request shows green, with the AI evidence attached"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Nightly red team",
+     "A scheduled pipeline keeps red-teaming staging every night"
+    ]
+   ]
+  }
+ }
+}

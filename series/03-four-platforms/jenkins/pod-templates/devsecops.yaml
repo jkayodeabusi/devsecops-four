@@ -1,0 +1,66 @@
+# =============================================================================
+#  Jenkins Kubernetes agent pod for the DevSecOps stages (Kubernetes plugin).
+#  JENKINS-ONLY: every scanner runs as its own pinned container in one pod,
+#  selected per step with container('<name>') { ... }. The pod is created for
+#  the build and destroyed afterwards, so no tool state leaks between builds.
+#  DSO-01: add @sha256 digests to every image before recording.
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    purpose: devsecops-ci
+spec:
+  automountServiceAccountToken: false     # the build never talks to this cluster's API
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: gitleaks
+      image: ghcr.io/gitleaks/gitleaks:v8.30.1
+      command: ["sleep"]                   # override ENTRYPOINT so Jenkins can exec steps
+      args: ["infinity"]
+    - name: semgrep
+      image: semgrep/semgrep:1.185.0
+      command: ["sleep"]
+      args: ["infinity"]
+    - name: trivy
+      image: aquasec/trivy:0.76.2
+      command: ["sleep"]
+      args: ["infinity"]
+    - name: checkov
+      image: bridgecrew/checkov:3.4.5
+      command: ["sleep"]
+      args: ["infinity"]
+    - name: maven
+      image: maven:3.9.9-eclipse-temurin-21
+      command: ["sleep"]
+      args: ["infinity"]
+    - name: buildkit                       # rootless image builds, no Docker socket
+      image: moby/buildkit:v0.35.0-rootless
+      command: ["sleep"]
+      args: ["infinity"]
+      env:
+        - name: BUILDKITD_FLAGS
+          value: --oci-worker-no-process-sandbox
+      securityContext:
+        runAsUser: 1000
+        seccompProfile:
+          type: Unconfined                 # required by rootless BuildKit
+        appArmorProfile:
+          type: Unconfined
+    - name: cosign
+      image: ghcr.io/sigstore/cosign/cosign:v3.1.4
+      command: ["sleep"]
+      args: ["infinity"]
+    - name: cloud                          # aws / az / gcloud / oci CLIs + kubectl, your pinned image
+      image: registry.example.com/platform/cloud-cli:2026.11
+      command: ["sleep"]
+      args: ["infinity"]
+    - name: zap
+      image: ghcr.io/zaproxy/zaproxy:stable # pin a dated tag + digest before use
+      command: ["sleep"]
+      args: ["infinity"]

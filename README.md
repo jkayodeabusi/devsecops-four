@@ -22,6 +22,10 @@ The demo project for *Doing DevSecOps Engineering Across Leading CI/CD Workflow*
 | `demo/break-it.sh` | Makes one bad change per scenario so a gate can stop it on camera |
 | `Makefile` | Runs every gate locally with Docker |
 
+## Series guide and episode pages
+
+The full written guide, the four complete platform configs and the interactive episode pages are in [`docs/`](docs/index.md) (also published with GitHub Pages). Each episode's source files are in [`series/`](series/README.md).
+
 ## Quick start
 
 ```bash

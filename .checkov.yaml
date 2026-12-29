@@ -1,0 +1,5 @@
+# Checkov reads this file automatically from the repo root (make iac, GitLab, Azure DevOps).
+# series/ holds the episodes' reference copies: nothing there is built or deployed,
+# and the deployable manifests (deploy/, jenkins/, Dockerfiles) are still scanned in full.
+skip-path:
+  - series/

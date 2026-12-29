@@ -1,0 +1,72 @@
+// =============================================================================
+//  Four-platform comparison - Jenkins, nightly deep red team
+//  JENKINS-ONLY: runs on your own GPU nodes overnight, when they are idle.
+//  Targets: the model served in the pod (broad probe sweep) AND the staging
+//  endpoint (full multi-turn red team). Never blocks a merge; findings go to
+//  DefectDojo (or your SIEM) for triage, Runbook RB-1.
+// =============================================================================
+
+@Library('devsecops-lib@v1.4.0') _
+
+pipeline {
+    agent {
+        kubernetes {
+            yamlFile 'jenkins/pod-templates/ai-gpu.yaml'
+        }
+    }
+
+    triggers {
+        cron('H 6 * * *')            // H spreads load: a stable minute per job, not :00
+    }
+
+    options {
+        timeout(time: 2, unit: 'HOURS')   // hard stop on spend
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '30'))
+    }
+
+    environment {
+        APP_DIR = 'app-ai'
+    }
+
+    stages {
+        stage('Serve model') {
+            steps {
+                container('model') {
+                    sh 'ollama create agent-model -f "$APP_DIR/models/agent-model/Modelfile"'
+                }
+            }
+        }
+        stage('Red team') {
+            parallel {
+                stage('garak sweep (local model)') {
+                    steps {
+                        container('python') {
+                            sh '''
+                                pip install "garak==0.17.1"
+                                python -m garak --config "$APP_DIR/redteam/garak-nightly.yaml"
+                            '''
+                        }
+                    }
+                }
+                stage('promptfoo full (staging)') {
+                    steps {
+                        // Staging key is a folder-scoped credential, visible only to this folder's jobs.
+                        withCredentials([string(credentialsId: 'staging-model-api-key', variable: 'MODEL_API_KEY')]) {
+                            container('node') {
+                                sh 'mkdir -p redteam && npx --yes promptfoo@0.125.1 redteam run -c "$APP_DIR/redteam-full.yaml" --output redteam/promptfoo-full.json'
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'garak_runs/**,redteam/**', allowEmptyArchive: true
+            // Optional: import into DefectDojo with its reimport-scan API.
+        }
+    }
+}

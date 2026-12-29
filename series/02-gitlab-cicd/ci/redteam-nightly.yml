@@ -1,0 +1,37 @@
+# =============================================================================
+#  Nightly deep red team against STAGING (Episode 2B recap beat)
+#  Runs only from a pipeline schedule with REDTEAM_NIGHTLY = "true"
+#  (Build > Pipeline schedules, e.g. 17 6 * * * in UTC).
+#  Slow and costs model tokens, so it never blocks a merge request;
+#  findings are triaged as issues (Runbook RB-1).
+# =============================================================================
+
+.nightly:
+  stage: verify
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $REDTEAM_NIGHTLY == "true"
+  environment:
+    name: staging                   # STAGING_MODEL_API_KEY is scoped to this environment
+    action: verify
+  timeout: 2h                       # hard stop on spend
+  interruptible: false
+  artifacts:
+    when: always
+    paths: [redteam/]
+
+redteam:garak:
+  extends: .nightly
+  image: $PYTHON_IMAGE
+  script:
+    - pip install "garak==0.17.1"
+    # Target, probes and report path live in a versioned, reviewable config.
+    - python -m garak --config app-ai/redteam/garak-nightly.yaml
+    - mkdir -p redteam && cp -r garak_runs redteam/ || true
+
+redteam:promptfoo-full:
+  extends: .nightly
+  image: $NODE_IMAGE
+  script:
+    - mkdir -p redteam
+    # Every plugin and strategy, multi-turn included.
+    - npx --yes promptfoo@0.125.1 redteam run -c app-ai/redteam-full.yaml --output redteam/promptfoo-full.json

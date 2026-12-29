@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Same 8 gates, four engines · DevSecOps on four CI/CD platforms</title>
+<style>
+  :root{
+    --bg:#E3E4E5; --ink:#24262A; --crimson:#B5121B; --muted:#56595E; --rule:#A9ABAF;
+    --pale:#EDEEEF; --soft:#D5D7DA; --mid:#A9ACB0; --hl:#F28B82;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#1b1c1f;overflow:hidden;font-family:Arial,Helvetica,sans-serif}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;width:1920px;height:1080px;background:var(--bg);color:var(--ink);transform-origin:center center;overflow:hidden}
+
+  /* header */
+  #kicker{position:absolute;left:60px;top:36px;font-size:18px;font-weight:700;letter-spacing:4px;color:var(--crimson);text-transform:uppercase}
+  #title{position:absolute;left:60px;top:66px;font-size:52px;font-weight:700;letter-spacing:-.5px}
+  #sub{position:absolute;left:60px;top:132px;font-size:20px;font-weight:700;color:var(--muted)}
+  #controls{position:absolute;right:60px;top:40px;display:flex;gap:10px;transition:opacity .3s}
+  #controls button{font:700 16px Arial;padding:10px 18px;border-radius:8px;border:1.5px solid var(--ink);background:var(--pale);color:var(--ink);cursor:pointer}
+  #controls button.on{background:var(--ink);color:var(--soft)}
+  .hide-ui #controls{opacity:0;pointer-events:none}
+
+  /* stage strip = tracker inset */
+  #strip{position:absolute;left:60px;right:60px;top:178px;height:62px;display:grid;grid-template-columns:repeat(8,1fr);gap:10px}
+  .chip{border:1.5px solid var(--rule);border-radius:10px;background:var(--pale);display:flex;align-items:center;gap:10px;padding:0 14px;font-weight:700;font-size:17px;color:var(--muted);transition:all .35s}
+  .chip b{font-size:22px}
+  .chip.done{border-color:var(--ink);color:var(--ink)}
+  .chip.cur{background:var(--ink);border-color:var(--ink);color:var(--soft)}
+  .chip.cur b{color:var(--hl)}
+  .chip.off{opacity:.35;border-style:dashed}
+
+  /* same-on-all banner */
+  #same{position:absolute;left:60px;right:60px;top:258px;height:66px;border-radius:12px;background:var(--ink);color:var(--soft);display:flex;align-items:center;padding:0 26px;gap:22px;font-size:22px;font-weight:700}
+  #same .tag{font-size:15px;letter-spacing:3px;color:var(--mid);white-space:nowrap}
+  #same .ids{color:var(--hl);white-space:nowrap}
+
+  /* rows */
+  #rows{position:absolute;left:60px;right:60px;top:342px;height:552px;display:grid;grid-template-rows:repeat(4,1fr);gap:12px}
+  .row{display:grid;grid-template-columns:300px 1fr 640px;gap:14px;align-items:stretch}
+  .plat{background:var(--pale);border:1.5px solid var(--rule);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;justify-content:center}
+  .plat .nm{font-size:25px;font-weight:700}
+  .plat .md{font-size:14.5px;color:var(--muted);margin-top:6px;line-height:1.3}
+  .how{display:flex;gap:12px;align-items:center;position:relative}
+  .how .h{flex:1;height:100%;border:1.5px solid var(--rule);background:#F4F4F5;border-radius:12px;display:flex;align-items:center;padding:0 16px;font-size:19px;font-weight:700;line-height:1.25;opacity:0;transform:translateY(10px);transition:opacity .45s, transform .45s}
+  .how .h.show{opacity:1;transform:none}
+  .only{position:relative;background:var(--ink);border-radius:12px;color:var(--soft);padding:14px 22px 14px 26px;display:flex;flex-direction:column;justify-content:center;opacity:0;transform:translateX(30px);transition:opacity .5s, transform .5s}
+  .only.show{opacity:1;transform:none}
+  .only::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:5px;border-radius:3px;background:var(--hl)}
+  .only .lbl{font-size:13.5px;letter-spacing:3px;font-weight:700;color:var(--hl);display:flex;gap:10px;align-items:center}
+  .only .tier{font-size:12px;letter-spacing:1px;border:1px solid var(--mid);color:var(--mid);border-radius:20px;padding:1px 9px}
+  .only .tx{font-size:20.5px;font-weight:700;line-height:1.28;margin-top:6px}
+
+  /* overview / recap cards (reuse rows area) */
+  .ovr{display:grid;grid-template-columns:300px 1fr;gap:14px}
+  .ovr .big{background:#F4F4F5;border:1.5px solid var(--rule);border-radius:12px;display:flex;align-items:center;padding:0 24px;font-size:24px;font-weight:700;line-height:1.3;opacity:0;transform:translateY(10px);transition:all .45s}
+  .ovr .big.show{opacity:1;transform:none}
+  .ovr .big.dark{background:var(--ink);color:var(--soft);border-color:var(--ink)}
+
+  /* caption + face cam */
+  #caption{position:absolute;left:60px;top:924px;width:1440px;height:110px;background:var(--ink);border-radius:14px;color:var(--soft);display:flex;align-items:center;justify-content:center;text-align:center;padding:0 40px;font-size:27px;font-weight:700;line-height:1.3}
+  #cam{position:absolute;right:60px;top:910px;width:340px;height:140px;border:2px dashed var(--muted);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);font-weight:700;font-size:15px;letter-spacing:2px;background:rgba(255,255,255,.25)}
+  #cam small{font-size:12px;letter-spacing:1px;margin-top:6px}
+  .hide-ui #cam{border-color:transparent;color:transparent;background:transparent}
+  #handle{position:absolute;right:60px;top:1052px;font-size:13px;font-weight:700;letter-spacing:2px;color:var(--muted)}
+  #progress{position:absolute;left:0;bottom:0;height:5px;background:var(--hl);transition:width .4s}
+  #hint{position:absolute;left:60px;bottom:14px;font-size:13px;color:var(--muted)}
+  .hide-ui #hint{opacity:0}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div id="kicker"></div>
+  <div id="title"></div>
+  <div id="sub"></div>
+  <div id="controls">
+    <button id="bClassic" class="on">Classic</button>
+    <button id="bAI">AI workload</button>
+    <button id="bPrev">◀</button>
+    <button id="bNext">Next ▶</button>
+    <button id="bPlay">Play</button>
+  </div>
+  <div id="strip"></div>
+  <div id="same"><span class="tag">SAME ON ALL FOUR</span><span class="ids" id="sameIds"></span><span id="sameTx"></span></div>
+  <div id="rows"></div>
+  <div id="caption"></div>
+  <div id="cam">FACE CAM<small>picture-in-picture inset</small></div>
+  <div id="handle">SECURETECHWITHJKA</div>
+  <div id="hint">→ / space next · ← back · A classic/AI · P play · H hide controls</div>
+  <div id="progress"></div>
+</div></div>
+
+<script>
+const D = {"title": "Same 8 gates, four engines", "subtitle": "GitHub Actions · GitLab CI/CD · Azure DevOps · Jenkins", "platforms": [{"id": "gh", "name": "GitHub Actions", "short": "GitHub", "model": "Workflows in the repo; actions pinned by commit SHA"}, {"id": "gl", "name": "GitLab CI/CD", "short": "GitLab", "model": "One .gitlab-ci.yml; security policies from a separate project"}, {"id": "ado", "name": "Azure DevOps", "short": "Azure DevOps", "model": "YAML extends a template; checks live on protected resources"}, {"id": "jk", "name": "Jenkins", "short": "Jenkins", "model": "Jenkinsfile plus a shared library; you run the whole platform"}], "stages": [{"n": 1, "name": "Pre-flight", "controls": "DSO-01", "same": "Pin every dependency of the pipeline itself, least-privilege identity, one run per change", "caption": "Before any scan runs: who can change the pipeline, and what does it trust?", "p": {"gh": {"how": ["Actions pinned to a full commit SHA", "permissions: per job, read-only default", "concurrency cancels stale runs"], "only": "An org policy can require SHA pinning, so an unpinned action fails before it runs"}, "gl": {"how": ["Images pinned by digest", "CI/CD Components pinned to a version", "workflow:rules plus auto_cancel"], "only": "A pipeline execution policy injects jobs that developers cannot delete", "tier": "Ultimate"}, "ado": {"how": ["Pipeline extends an approved template", "Templates repo pinned to a tag", "Org settings limit Marketplace tasks"], "only": "A Required template check blocks any run that does not extend the approved template"}, "jk": {"how": ["@Library pinned to a release tag", "Plugins pinned in plugins.txt", "Configuration as Code (JCasC)"], "only": "You own the controller: plugin CVEs and fork-PR trust settings are your supply chain"}}}, {"n": 2, "name": "Source", "controls": "DSO-02..05", "same": "Secrets, SAST, dependency scan, IaC scan: gitleaks · Semgrep · Trivy fs · Checkov", "caption": "Same four scanners everywhere. What differs is where findings land and who can block a merge.", "p": {"gh": {"how": ["CodeQL plus SARIF from every tool", "Findings in the Security tab", "Push protection for secrets"], "only": "dependency-review-action blocks a vulnerable dependency in the pull request diff"}, "gl": {"how": ["Reports in the MR security widget", "Built-in SAST and Secret Detection templates", "Secret push protection"], "only": "A merge request approval policy forces security sign-off on new Critical findings", "tier": "Ultimate"}, "ado": {"how": ["GitHub Advanced Security tasks for Azure Repos", "CodeQL and dependency scanning tasks", "Branch policy: build validation"], "only": "GitHub's scanning engine runs inside Azure Repos, sold as Secret Protection and Code Security"}, "jk": {"how": ["Scanners run as pod containers", "Warnings NG renders SARIF", "Quality gates fail the build"], "only": "No built-in scanner or findings view: plugins assemble it, and you maintain them"}}}, {"n": 3, "name": "Test", "controls": "DSO-06", "same": "Unit tests with JUnit results on the change request", "caption": "Tests gate the merge. Each engine decides differently what 'merged' means.", "p": {"gh": {"how": ["Matrix jobs", "Required status checks in a ruleset", "Merge queue"], "only": "Rulesets enforce required checks across every repository in the org"}, "gl": {"how": ["junit report in the MR", "parallel:matrix", "Pipelines must succeed"], "only": "Merge trains test each MR against the changes queued ahead of it"}, "ado": {"how": ["PublishTestResults@2", "Tests tab and analytics", "Build validation policy"], "only": "Test analytics flag flaky tests across runs"}, "jk": {"how": ["junit step", "parallel stages", "stash and unstash"], "only": "disableConcurrentBuilds(abortPrevious: true) and milestone cancel superseded builds"}}}, {"n": 4, "name": "Package", "controls": "DSO-07..10", "same": "Build once, scan the image with Trivy, CycloneDX SBOM, sign the digest", "caption": "Signing is where the platforms really split: who will vouch for the pipeline's identity?", "p": {"gh": {"how": ["Keyless Cosign via public Sigstore", "Build provenance attestation", "gh attestation verify"], "only": "Built-in artifact attestations (SLSA provenance) with one action"}, "gl": {"how": ["Keyless Cosign with id_tokens", "Built-in container registry", "SBOM feeds the dependency list"], "only": "Public Sigstore trusts GitLab.com only; self-managed needs its own Sigstore stack"}, "ado": {"how": ["Notation@0 task", "Signing key in Azure Key Vault", "Signature stored next to the image in ACR"], "only": "Public Sigstore does not trust Azure DevOps tokens, so it signs with Notation and Key Vault"}, "jk": {"how": ["Cosign with a cloud KMS key", "awskms://, azurekms://, gcpkms://", "fingerprint every artifact"], "only": "Jenkins can mint OIDC tokens, but no public signer trusts them: sign with a KMS key"}}}, {"n": 5, "name": "Release gate", "controls": "DSO-11..12", "same": "Verify the signature, then one recorded human approval", "caption": "The approval exists everywhere. What differs is whether a developer can edit it away.", "p": {"gh": {"how": ["Environment required reviewers", "Deployment branch policy", "Prevent self-review"], "only": "Custom deployment protection rules let an external app approve or reject"}, "gl": {"how": ["Protected environment", "Deployment approval rules", "Deploy freeze windows"], "only": "Deploy freezes block deploys during set windows (approval rules need Premium)", "tier": "Premium"}, "ado": {"how": ["Environment approvals", "Branch control, business hours", "Exclusive lock, REST or Azure Monitor checks"], "only": "Checks are configured on the environment, outside the YAML, so pipeline authors cannot edit them"}, "jk": {"how": ["input with a submitter group", "lock() on the environment", "Timeout on the approval"], "only": "The approval is pipeline code: folder RBAC is what stops self-approval"}}}, {"n": 6, "name": "Deploy", "controls": "DSO-13", "same": "Short-lived OIDC credentials to EKS · AKS · GKE · OKE, deploy by digest", "caption": "No stored cloud keys on any platform. Each one proves its identity differently.", "p": {"gh": {"how": ["id-token: write", "Subject names repo and environment", "Official login actions for each cloud"], "only": "The token subject can be pinned to one environment, e.g. repo:org/app:environment:production"}, "gl": {"how": ["id_tokens with a custom audience", "Subject names project and branch", "Optional agent for Kubernetes"], "only": "The agent for Kubernetes pulls changes, so CI never holds cluster credentials"}, "ado": {"how": ["Workload identity federation service connection", "AWS Toolkit with useOIDC", "idToken for GCP and OCI"], "only": "The identity belongs to the service connection, so the checks go on the connection"}, "jk": {"how": ["OpenID Connect Provider plugin", "Issuer https://<jenkins>/oidc", "Claim templates for sub"], "only": "Jenkins is the identity provider: you publish the issuer and design the claims"}}}, {"n": 7, "name": "Verify", "controls": "DSO-14", "same": "OWASP ZAP baseline against staging", "caption": "Post-deploy checks prove the release behaves, not just that it built.", "p": {"gh": {"how": ["ZAP baseline job", "SARIF to code scanning", "Issues from findings"], "only": "Every tool's SARIF lands in one Security tab"}, "gl": {"how": ["DAST template or ZAP", "API fuzzing", "Operational container scanning"], "only": "DAST and API fuzzing are built in (Ultimate)", "tier": "Ultimate"}, "ado": {"how": ["ZAP in a container", "Query Azure Monitor alerts check", "Gate the next stage on health"], "only": "The next stage waits on live Azure Monitor alerts, not just test results"}, "jk": {"how": ["ZAP stage", "cron-triggered verify job", "Downstream build step"], "only": "Any job can trigger any other: verification can span teams' pipelines"}}}, {"n": 8, "name": "Operate", "controls": "DSO-15", "same": "Monitoring, alerting, vulnerability triage", "caption": "After release, where does a cybersecurity practitioner triage what's left?", "p": {"gh": {"how": ["Security overview", "Dependabot alerts and updates", "Audit log streaming"], "only": "Dependabot opens the fix pull request for you"}, "gl": {"how": ["Vulnerability Report", "Security Dashboard", "Audit events"], "only": "One vulnerability record with a status, from MR to production"}, "ado": {"how": ["Advanced Security overview", "Defender for Cloud DevOps security", "Audit streams"], "only": "Defender for Cloud maps code findings to the running cloud resources"}, "jk": {"how": ["Audit Trail plugin", "Prometheus metrics", "Controller hardening"], "only": "No triage view built in: send findings to DefectDojo or your SIEM"}}}], "ai": {"same": "modelscan · model_signing · promptfoo · garak · pytest agent/RAG/guardrail suites · CycloneDX AIBOM", "stages": [{"n": 2, "name": "Source", "controls": "AI-01..03", "caption": "Data and weights are code. Signing the model hits the same identity question as signing the image.", "p": {"gh": {"how": ["Weights in Git LFS", "model_signing verify sigstore", "Identity = workflow path"], "only": "Keyless model signature tied to the workflow file that produced it"}, "gl": {"how": ["Model Registry, MLflow-compatible", "Model version linked to its CI job", "model_signing verify sigstore"], "only": "Model Registry is built in on every tier"}, "ado": {"how": ["Model from Azure ML or Foundry registry", "Workload identity, no key", "model_signing verify key"], "only": "No public keyless option: the model is verified against a public key exported from Key Vault"}, "jk": {"how": ["Model from an internal artifact repo", "fingerprint the weights", "model_signing verify key"], "only": "Fingerprints show exactly which build used which weights"}}}, {"n": 3, "name": "Test", "controls": "AI-05..09", "caption": "Same red-team suites. The difference is where the model runs and how the job gets a key.", "p": {"gh": {"how": ["promptfoo against GitHub Models", "permissions: models: read", "Matrix of suites"], "only": "Evals call GitHub Models with the job token, so there is no API key to store"}, "gl": {"how": ["Key from GitLab Secrets Manager", "parallel:matrix suites", "Policy injects the red-team job"], "only": "Secrets Manager gives a key only to jobs that request it", "tier": "Premium"}, "ado": {"how": ["Foundry AI Red Teaming Agent", "azure-ai-evaluation[redteam] (PyRIT)", "Workload identity to Foundry"], "only": "Managed red teaming scores attack success rate and stores it in Foundry"}, "jk": {"how": ["GPU pod runs the model locally", "garak and promptfoo hit localhost", "Air-gapped friendly"], "only": "Prompts and model outputs never leave your network"}}}, {"n": 4, "name": "Package", "controls": "AI-04", "caption": "The AIBOM travels with the image as a signed statement, each platform in its own format.", "p": {"gh": {"how": ["actions/attest with ML-BOM predicate", "gh attestation verify", "Keyless"], "only": "The AIBOM becomes a GitHub attestation you can query by predicate type"}, "gl": {"how": ["cosign attest ML-BOM", "Register the model version", "Linked to the pipeline"], "only": "The model version, its pipeline and its AIBOM are linked in one place"}, "ado": {"how": ["oras attach the AIBOM to the image", "notation sign the AIBOM", "Key in Key Vault"], "only": "OCI referrers in ACR keep the AIBOM and its signature next to the image"}, "jk": {"how": ["cosign attest with KMS key", "archiveArtifacts + fingerprint", "Build page keeps evidence"], "only": "The build record is the evidence trail: keep it with a retention policy"}}}, {"n": 5, "name": "Release gate", "controls": "AI-10", "caption": "One approval covers code risk and AI risk. The AI risk owner is in it on every platform.", "p": {"gh": {"how": ["production-ai environment", "AI risk owner as reviewer", "Evidence in the job summary"], "only": "The reviewer sees the AI evidence summary on the run page before approving"}, "gl": {"how": ["production-ai protected env", "Approval rule for AI risk owners", "Evidence as artifact"], "only": "Separate approval rules for the release group and the AI risk group", "tier": "Premium"}, "ado": {"how": ["Approvals on production-ai", "Invoke REST API check", "Required template still enforced"], "only": "A REST check can query your AI risk register before the stage starts"}, "jk": {"how": ["input submitter: ai-risk-owners", "Evidence shown in the prompt", "lock('production-ai')"], "only": "Approval and evidence live on one build page"}}}, {"n": 7, "name": "Verify", "controls": "Nightly", "caption": "The broad red team runs at night, off the merge path, against staging.", "p": {"gh": {"how": ["schedule: cron workflow", "garak + promptfoo full", "Findings become issues"], "only": "Scheduled workflows run only from the default branch"}, "gl": {"how": ["Pipeline schedule", "Scan execution policy schedule", "Staging-scoped secret"], "only": "A policy can schedule the scan for every project at once", "tier": "Ultimate"}, "ado": {"how": ["schedules: cron in YAML", "Foundry red-team scan", "Results tracked in Foundry"], "only": "Scan history lives in the Foundry project next to the model"}, "jk": {"how": ["cron trigger", "Runs on idle GPU nodes overnight", "Results to DefectDojo"], "only": "Night runs use your own idle GPU capacity"}}}]}};
+const P = D.platforms;
+const NAMES = ["Pre-flight","Source","Test","Package","Release","Deploy","Verify","Operate"];
+const AI_STAGES = D.ai.stages.map(s => s.n);
+let mode = "classic", step = 0, timers = [], playing = null;
+
+function steps(){
+  const list = mode === "classic" ? D.stages : D.ai.stages;
+  return [{kind:"intro"}, ...list.map(s => ({kind:"stage", s})), {kind:"recap"}];
+}
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+function fit(){
+  const s = Math.min(innerWidth/1920, innerHeight/1080);
+  $("stage").style.transform = `scale(${s})`;
+}
+addEventListener("resize", fit); fit();
+
+function strip(cur){
+  $("strip").innerHTML = NAMES.map((n,i) => {
+    const k = i+1;
+    let c = "chip";
+    if (mode === "ai" && !AI_STAGES.includes(k)) c += " off";
+    if (cur && k < cur) c += " done";
+    if (k === cur) c += " cur";
+    if (cur === 99) c += " done";
+    return `<div class="${c}"><b>${k}</b>${n}</div>`;
+  }).join("");
+}
+
+function clearTimers(){ timers.forEach(clearTimeout); timers = []; }
+const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+
+function render(){
+  clearTimers();
+  const all = steps(), st = all[step];
+  $("bClassic").classList.toggle("on", mode === "classic");
+  $("bAI").classList.toggle("on", mode === "ai");
+  $("progress").style.width = `${(step/(all.length-1))*100}%`;
+  $("title").textContent = D.title;
+  const lane = mode === "classic" ? "Classic pipeline" : "AI workload lane";
+  const rows = $("rows");
+
+  if (st.kind === "intro"){
+    $("kicker").textContent = `Four-platform comparison · ${lane}`;
+    $("sub").textContent = D.subtitle;
+    strip(0);
+    $("sameIds").textContent = mode === "classic" ? "DSO-01..15" : "AI-01..11";
+    $("sameTx").textContent = mode === "classic"
+      ? "Eight stages · gitleaks · Semgrep · Trivy · Checkov · SBOM · signed digest · one approval"
+      : D.ai.same;
+    rows.innerHTML = P.map((p,i) => `<div class="row ovr"><div class="plat"><div class="nm">${esc(p.name)}</div></div>
+      <div class="big${i%2? "":""}" id="ov${i}">${esc(p.model)}</div></div>`).join("");
+    P.forEach((p,i) => later(250 + i*350, () => $("ov"+i).classList.add("show")));
+    $("caption").textContent = mode === "classic"
+      ? "Same eight gates on every platform. The engine underneath decides who controls them."
+      : "Same AI checks everywhere. What changes is identity, where the model runs, and where evidence lives.";
+    return;
+  }
+
+  if (st.kind === "recap"){
+    $("kicker").textContent = `Recap · ${lane}`;
+    $("sub").textContent = "Who controls the pipeline, and what that buys you";
+    strip(99);
+    $("sameIds").textContent = "";
+    $("sameTx").textContent = "Pick the engine your teams already run. The controls do not change.";
+    const take = {
+      gh:"Workflow author owns it, within org policy. Strongest built-in supply chain: SHA pinning policy, keyless signing, attestations.",
+      gl:"Security team can enforce jobs and approvals from a policy project developers cannot edit (Ultimate).",
+      ado:"Gates live on environments and service connections, outside the YAML; templates are mandatory.",
+      jk:"You own everything: controller, plugins, identity provider, signer. Full control, full responsibility."
+    };
+    rows.innerHTML = P.map((p,i) => `<div class="row ovr"><div class="plat"><div class="nm">${esc(p.name)}</div></div>
+      <div class="big dark" id="ov${i}">${esc(take[p.id])}</div></div>`).join("");
+    P.forEach((p,i) => later(250 + i*350, () => $("ov"+i).classList.add("show")));
+    $("caption").textContent = mode === "classic" ? "Next: the AI workload lane on all four." : "Next: cloud-native pipelines on AWS, Azure, GCP and OCI.";
+    return;
+  }
+
+  const s = st.s;
+  $("kicker").textContent = `Stage ${s.n} · ${s.name} · ${lane}`;
+  $("sub").textContent = D.subtitle;
+  strip(s.n);
+  const base = mode === "classic" ? s : D.stages.find(x => x.n === s.n);
+  $("sameIds").textContent = s.controls;
+  $("sameTx").textContent = mode === "classic" ? s.same : D.ai.same;
+  rows.innerHTML = P.map(p => {
+    const c = s.p[p.id];
+    return `<div class="row">
+      <div class="plat"><div class="nm">${esc(p.name)}</div><div class="md">${esc(p.model)}</div></div>
+      <div class="how">${c.how.map((h,j) => `<div class="h" id="h-${p.id}-${j}">${esc(h)}</div>`).join("")}</div>
+      <div class="only" id="o-${p.id}"><div class="lbl">ONLY ON ${esc(p.short.toUpperCase())}${c.tier ? `<span class="tier">${esc(c.tier)}</span>`:""}</div>
+        <div class="tx">${esc(c.only)}</div></div>
+    </div>`;
+  }).join("");
+  $("caption").textContent = s.caption;
+  // Reveal: all "how" chips row by row, then each "only" callout.
+  P.forEach((p,i) => s.p[p.id].how.forEach((_,j) => later(150 + i*160 + j*90, () => $(`h-${p.id}-${j}`).classList.add("show"))));
+  P.forEach((p,i) => later(1100 + i*650, () => $(`o-${p.id}`).classList.add("show")));
+}
+
+function go(d){
+  const n = steps().length;
+  step = Math.max(0, Math.min(n-1, step + d));
+  render();
+}
+function setMode(m){ mode = m; step = 0; render(); }
+function play(){
+  if (playing){ clearInterval(playing); playing = null; $("bPlay").textContent = "Play"; return; }
+  $("bPlay").textContent = "Pause";
+  playing = setInterval(() => {
+    if (step >= steps().length-1){ play(); return; }
+    go(1);
+  }, 9000);
+}
+$("bNext").onclick = () => go(1);
+$("bPrev").onclick = () => go(-1);
+$("bClassic").onclick = () => setMode("classic");
+$("bAI").onclick = () => setMode("ai");
+$("bPlay").onclick = play;
+addEventListener("keydown", e => {
+  if (e.key === "ArrowRight" || e.key === " "){ e.preventDefault(); go(1); }
+  else if (e.key === "ArrowLeft") go(-1);
+  else if (e.key.toLowerCase() === "a") setMode(mode === "classic" ? "ai" : "classic");
+  else if (e.key.toLowerCase() === "p") play();
+  else if (e.key.toLowerCase() === "h") document.body.classList.toggle("hide-ui");
+});
+const q = new URLSearchParams(location.search);
+if (q.get("mode") === "ai") mode = "ai";
+if (q.get("step")) step = +q.get("step");
+if (q.has("clean")) document.body.classList.add("hide-ui");
+render();
+</script>
+</body>
+</html>

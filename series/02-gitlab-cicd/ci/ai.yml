@@ -1,0 +1,219 @@
+# =============================================================================
+#  Episode 2B - AI pipeline: the same stages, plus the AI lane
+#  App: ./app-ai (Python agent + RAG), image: $CI_REGISTRY_IMAGE/ai
+#  The core source jobs (secrets, SAST, SCA, IaC) come from ci/source.yml.
+#  Agentic risks map to the OWASP Top 10 for Agentic Applications 2026.
+# =============================================================================
+
+.ai-python:
+  image: $PYTHON_IMAGE
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+  cache:
+    key: pip-ai
+    paths: [.pip-cache/]
+  before_script:
+    # Every CI dependency is pinned with hashes (modelscan, model-signing, pytest...).
+    - pip install --require-hashes -r app-ai/requirements-ci.lock
+
+# ---------------------------------------------------------------------------
+# STAGE 2 - AI lane: data and model artifacts are supply chain (AI-01..03)
+# ---------------------------------------------------------------------------
+ai:data:
+  stage: source
+  extends: [.ai-python, .rules-ai]
+  script:
+    # AI-01: schema, label balance and PII checks on training and eval data.
+    - pytest app-ai/tests/data --junitxml=reports/ai-data.xml
+  artifacts:
+    when: always
+    reports:
+      junit: reports/ai-data.xml
+
+ai:model-scan:
+  stage: source
+  extends: [.ai-python, .rules-ai]
+  script:
+    # AI-02: read model files WITHOUT loading them; exit 1 on unsafe operators.
+    # One layer only: a 2026 proof of concept bypassed modelscan 0.8.8.
+    - mkdir -p reports
+    - modelscan -p app-ai/models -r json -o reports/modelscan.json
+  artifacts:
+    when: always
+    paths: [reports/modelscan.json]
+
+ai:model-verify:
+  stage: source
+  extends: [.ai-python, .rules-ai]
+  script:
+    # AI-03: the hard gate. Every weight file must match the signature made by
+    # this project's training pipeline (keyless, Sigstore) on the default branch.
+    - model_signing verify sigstore app-ai/models/agent-model
+        --signature app-ai/models/agent-model.sig
+        --identity "${CI_PROJECT_URL}//.gitlab-ci.yml@refs/heads/${CI_DEFAULT_BRANCH}"
+        --identity_provider "${CI_SERVER_URL}"
+
+# ---------------------------------------------------------------------------
+# STAGE 3 - AI lane: behaviour tests (AI-05..09)
+# Test-model keys are protected CI/CD variables, so these jobs get them only
+# on protected branches and MRs from branches in this project.
+# ---------------------------------------------------------------------------
+.ai-promptfoo:
+  stage: test
+  extends: .rules-ai
+  image: $NODE_IMAGE
+  needs: [ai:data, ai:model-scan, ai:model-verify]
+  artifacts:
+    when: always
+    paths: [reports/]
+
+ai:llm-eval:
+  extends: .ai-promptfoo
+  script:
+    # AI-05: answers stay correct and grounded; thresholds live in the config.
+    - mkdir -p reports
+    - npx --yes promptfoo@0.125.1 eval -c app-ai/promptfooconfig.yaml --output reports/llm-eval.json
+
+ai:redteam-pr:
+  extends: .ai-promptfoo
+  script:
+    # AI-06: small, fast red-team set per MR: prompt injection, jailbreak,
+    # data leakage, excessive agency (ASI01 goal hijack). The broad sweep runs nightly.
+    - mkdir -p reports
+    - npx --yes promptfoo@0.125.1 redteam run -c app-ai/redteam-pr.yaml --output reports/redteam.json
+
+ai:pytest-suites:
+  stage: test
+  extends: [.ai-python, .rules-ai]
+  needs: [ai:data, ai:model-scan, ai:model-verify]
+  parallel:
+    matrix:
+      # AI-07 agent security: tool allowlist (ASI02), scoped identity (ASI03),
+      #   sandboxed code execution (ASI05), signed agent-to-agent messages (ASI07),
+      #   runaway-loop limits (ASI08), human approval for high-impact actions (ASI09).
+      # AI-08 RAG security: poisoned documents ignored (ASI06), no cross-tenant retrieval.
+      # AI-09 guardrails: known bypass prompts stay blocked.
+      - SUITE: [agent_security, rag, guardrails]
+  script:
+    - pytest "app-ai/tests/$SUITE" --junitxml="reports/ai-$SUITE.xml"
+  artifacts:
+    when: always
+    reports:
+      junit: reports/ai-*.xml       # every AI suite shows in the MR test summary
+
+# ---------------------------------------------------------------------------
+# STAGE 4 - PACKAGE: SBOM for the software, AIBOM for the AI parts (AI-04)
+# ---------------------------------------------------------------------------
+ai:build:
+  stage: package
+  extends: .rules-ai-main
+  image: $DOCKER_IMAGE
+  services:
+    - name: $DIND_IMAGE
+      alias: docker
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  needs: [secrets:gitleaks, sast:semgrep, sca:ai, iac:checkov, ai:llm-eval, ai:redteam-pr, ai:pytest-suites]
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - docker build --pull -t "$CI_REGISTRY_IMAGE/ai:$CI_COMMIT_SHA" app-ai
+    - docker push "$CI_REGISTRY_IMAGE/ai:$CI_COMMIT_SHA"
+    - DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$CI_REGISTRY_IMAGE/ai:$CI_COMMIT_SHA" | cut -d@ -f2)
+    - echo "AI_REF=$CI_REGISTRY_IMAGE/ai@$DIGEST" >> build.env
+  artifacts:
+    reports:
+      dotenv: build.env
+
+ai:image-scan:
+  stage: package
+  extends: .rules-ai-main
+  image:
+    name: $TRIVY_IMAGE
+    entrypoint: [""]
+  needs: [ai:build]
+  variables:
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    TRIVY_AUTH_URL: $CI_REGISTRY
+  script:
+    # AI images are large; CUDA base images carry many CVEs. Gate on fixable ones.
+    - trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+        --format template --template "@/contrib/gitlab.tpl"
+        --output gl-container-scanning-report.json "$AI_REF"
+    - trivy image --format cyclonedx --output gl-sbom-ai.cdx.json "$AI_REF"
+  artifacts:
+    when: always
+    paths: [gl-sbom-ai.cdx.json]
+    reports:
+      container_scanning: gl-container-scanning-report.json
+      cyclonedx: gl-sbom-ai.cdx.json
+
+ai:aibom:
+  stage: package
+  extends: .rules-ai-main
+  image: $PYTHON_IMAGE
+  needs: [ai:build]
+  script:
+    # AI-04: model + SHA-256 of every weight file, datasets, prompts,
+    # guardrail config, agent tools and MCP servers. Standard library only.
+    - python scripts/build_aibom.py --app app-ai --output aibom.cdx.json
+  artifacts:
+    paths: [aibom.cdx.json]
+
+ai:sign:
+  stage: package
+  extends: .rules-ai-main
+  image: $ALPINE_IMAGE
+  needs: [ai:build, ai:image-scan, ai:aibom]
+  id_tokens:
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+  script:
+    - !reference [.cosign-install, script]
+    - cosign login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD"
+    - cosign sign --yes "$AI_REF"
+    - cosign attest --yes --type cyclonedx --predicate gl-sbom-ai.cdx.json "$AI_REF"
+    - cosign attest --yes --type https://cyclonedx.org/ml-bom --predicate aibom.cdx.json "$AI_REF"
+
+# ---------------------------------------------------------------------------
+# STAGES 5 + 6 - one approval for code risk AND AI risk (AI-10)
+# `production-ai` is a protected environment; its deployers include the
+# AI risk owner. The governance evidence below is attached to the job.
+# ---------------------------------------------------------------------------
+ai:deploy:
+  stage: deploy
+  extends: .rules-ai-main
+  image: $ALPINE_IMAGE
+  needs: [ai:build, ai:sign]
+  when: manual
+  allow_failure: false
+  interruptible: false
+  resource_group: production-ai
+  environment:
+    name: production-ai
+    deployment_tier: production
+  id_tokens:
+    CLOUD_ID_TOKEN:
+      aud: https://gitlab.com
+  script:
+    - |
+      cat > ai-release-evidence.md <<EOF
+      # AI release evidence
+      - Image: $AI_REF
+      - Model signature verified (AI-03)
+      - Suites green: llm-eval, redteam-pr, agent_security, rag, guardrails
+      - AIBOM attached as a signed attestation (AI-04)
+      - Model card: app-ai/MODEL_CARD.md
+      EOF
+    - !reference [.cosign-install, script]
+    - cosign login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD"
+    # DSO-11: verify the signature AND that the AIBOM attestation exists.
+    - ID="${CI_PROJECT_URL}//.gitlab-ci.yml@refs/heads/${CI_DEFAULT_BRANCH}"
+    - cosign verify "$AI_REF" --certificate-identity "$ID" --certificate-oidc-issuer "$CI_SERVER_URL"
+    - cosign verify-attestation "$AI_REF" --type https://cyclonedx.org/ml-bom
+        --certificate-identity "$ID" --certificate-oidc-issuer "$CI_SERVER_URL" > /dev/null
+    # DSO-13: OIDC to EKS / AKS / GKE / OKE as in classic:deploy. The agent
+    # then runs under its OWN scoped workload identity (ASI03), not the deployer's.
+    - echo "Deploying $AI_REF"
+  artifacts:
+    paths: [ai-release-evidence.md]

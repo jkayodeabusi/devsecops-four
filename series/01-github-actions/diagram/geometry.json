@@ -1,0 +1,509 @@
+{
+ "canvas": [
+  1920,
+  1080
+ ],
+ "zones": {
+  "delivery": [
+   40,
+   140,
+   600,
+   790
+  ],
+  "gates": [
+   680,
+   140,
+   840,
+   790
+  ]
+ },
+ "nodes": {
+  "repo": {
+   "x": 300,
+   "y": 280,
+   "kind": "server",
+   "color": "8C3827",
+   "label": "above"
+  },
+  "dev": {
+   "x": 300,
+   "y": 520,
+   "kind": "laptop",
+   "label": "belowleft"
+  },
+  "cluster": {
+   "x": 300,
+   "y": 780,
+   "kind": "cloud",
+   "label": "below"
+  },
+  "hub": {
+   "x": 1100,
+   "y": 520,
+   "kind": "hub"
+  },
+  "top": {
+   "x": 1100,
+   "y": 260,
+   "kind": "server",
+   "color": "4E543A",
+   "label": "right"
+  },
+  "build": {
+   "x": 1100,
+   "y": 780,
+   "kind": "server",
+   "color": "4E543A",
+   "label": "right"
+  },
+  "right": {
+   "x": 1400,
+   "y": 520,
+   "kind": "server",
+   "color": "4E543A",
+   "label": "below"
+  }
+ },
+ "lanes": {
+  "dev>repo": {
+   "pts": [
+    [
+     300,
+     426
+    ],
+    [
+     300,
+     352
+    ]
+   ],
+   "badge": [
+    354,
+    389
+   ]
+  },
+  "repo>hub": {
+   "pts": [
+    [
+     380,
+     268
+    ],
+    [
+     900,
+     268
+    ],
+    [
+     900,
+     470
+    ],
+    [
+     958,
+     470
+    ]
+   ],
+   "badge": [
+    640,
+    228
+   ]
+  },
+  "hub>top": {
+   "pts": [
+    [
+     1076,
+     448
+    ],
+    [
+     1076,
+     344
+    ]
+   ],
+   "badge": [
+    1026,
+    396
+   ]
+  },
+  "top>hub": {
+   "pts": [
+    [
+     1124,
+     344
+    ],
+    [
+     1124,
+     448
+    ]
+   ],
+   "badge": [
+    1174,
+    396
+   ]
+  },
+  "hub>build": {
+   "pts": [
+    [
+     1076,
+     592
+    ],
+    [
+     1076,
+     696
+    ]
+   ],
+   "badge": [
+    1026,
+    644
+   ]
+  },
+  "build>hub": {
+   "pts": [
+    [
+     1124,
+     696
+    ],
+    [
+     1124,
+     592
+    ]
+   ],
+   "badge": [
+    1174,
+    644
+   ]
+  },
+  "hub>right": {
+   "pts": [
+    [
+     1242,
+     496
+    ],
+    [
+     1306,
+     496
+    ]
+   ],
+   "badge": [
+    1274,
+    448
+   ]
+  },
+  "right>hub": {
+   "pts": [
+    [
+     1306,
+     544
+    ],
+    [
+     1242,
+     544
+    ]
+   ],
+   "badge": [
+    1274,
+    592
+   ]
+  },
+  "hub>cluster": {
+   "pts": [
+    [
+     958,
+     555
+    ],
+    [
+     560,
+     555
+    ],
+    [
+     560,
+     770
+    ],
+    [
+     424,
+     770
+    ]
+   ],
+   "badge": [
+    516,
+    690
+   ]
+  },
+  "cluster>hub": {
+   "pts": [
+    [
+     424,
+     802
+    ],
+    [
+     600,
+     802
+    ],
+    [
+     600,
+     588
+    ],
+    [
+     958,
+     588
+    ]
+   ],
+   "badge": [
+    646,
+    720
+   ]
+  },
+  "hub>dev": {
+   "pts": [
+    [
+     958,
+     520
+    ],
+    [
+     474,
+     520
+    ]
+   ],
+   "badge": [
+    720,
+    484
+   ]
+  },
+  "cluster>dev": {
+   "pts": [
+    [
+     300,
+     712
+    ],
+    [
+     300,
+     610
+    ]
+   ],
+   "badge": [
+    354,
+    662
+   ]
+  }
+ },
+ "versions": {
+  "classic": {
+   "name": "Classic pipeline",
+   "sub": "on GitHub Actions",
+   "zone": [
+    "Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "Code scanners",
+     "gitleaks · CodeQL · Trivy"
+    ],
+    "build": [
+     "Build & sign",
+     "Trivy · SBOM · Cosign"
+    ],
+    "right": [
+     "Approval gate",
+     "named reviewer"
+    ],
+    "dev": [
+     "Developer",
+     ""
+    ],
+    "repo": [
+     "GitHub repo",
+     "push / pull request"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Push code",
+     "A developer pushes code or opens a pull request"
+    ],
+    [
+     "repo",
+     "hub",
+     "Workflow starts",
+     "That event starts the GitHub Actions workflow"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan the code",
+     "Scan for secrets, code flaws and risky dependencies"
+    ],
+    [
+     "top",
+     "hub",
+     "Gate verdict",
+     "Any High finding fails the gate. Nothing moves on"
+    ],
+    [
+     "hub",
+     "build",
+     "Build the image",
+     "Clean code is built into a container image"
+    ],
+    [
+     "build",
+     "hub",
+     "Scan, SBOM, sign",
+     "The image is scanned, gets an SBOM and is signed"
+    ],
+    [
+     "hub",
+     "right",
+     "Ask for approval",
+     "The release pauses for one human approval"
+    ],
+    [
+     "right",
+     "hub",
+     "Approved",
+     "Approved, with a record of who said yes"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy with OIDC",
+     "Deploy with OIDC. No cloud keys are stored"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Signature verified",
+     "The cluster accepts only the signed image"
+    ],
+    [
+     "hub",
+     "dev",
+     "PR check green",
+     "A green check appears on the pull request"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Watch production",
+     "Scanning and monitoring keep watching production"
+    ]
+   ]
+  },
+  "ai": {
+   "name": "AI workload",
+   "sub": "for AI workloads",
+   "zone": [
+    "AI Security",
+    "Gates"
+   ],
+   "labels": {
+    "top": [
+     "AI checks",
+     "modelscan · model-signing"
+    ],
+    "build": [
+     "Red team tests",
+     "promptfoo · agent · RAG"
+    ],
+    "right": [
+     "AI risk sign-off",
+     "AIBOM + approval"
+    ],
+    "dev": [
+     "ML engineer",
+     ""
+    ],
+    "repo": [
+     "GitHub repo",
+     "code · model · prompts"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [
+    "top",
+    "build",
+    "right"
+   ],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Push code + model",
+     "Code, model weights and prompts are pushed together"
+    ],
+    [
+     "repo",
+     "hub",
+     "AI lane starts",
+     "The same pipeline starts, now with an AI lane"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan + verify model",
+     "Scan the model files and verify the model's signature"
+    ],
+    [
+     "top",
+     "hub",
+     "Model gate",
+     "Unsigned or unsafe model? The run stops here"
+    ],
+    [
+     "hub",
+     "build",
+     "Red team the AI",
+     "Attack the AI: prompt injection, jailbreaks, tool misuse"
+    ],
+    [
+     "build",
+     "hub",
+     "Tool misuse caught",
+     "Agent called a tool it should not? The test fails"
+    ],
+    [
+     "hub",
+     "right",
+     "AIBOM to risk owner",
+     "The AI bill of materials goes to the risk owner"
+    ],
+    [
+     "right",
+     "hub",
+     "One approval",
+     "One approval covers code risk and AI risk"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy, own identity",
+     "Deploy the signed image; the agent runs on its own identity"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Verified model runs",
+     "Only the verified model and image run"
+    ],
+    [
+     "hub",
+     "dev",
+     "Green + evidence",
+     "A green check, with the AI evidence attached"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Nightly red team",
+     "A nightly red team keeps probing staging"
+    ]
+   ]
+  }
+ }
+}

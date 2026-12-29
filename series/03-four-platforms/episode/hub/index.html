@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How DevSecOps Works · one pipeline, four platforms · @SecureTechWithJKA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a 1920x1080 picture-in-picture frame. Light delivery zone on the
+   left, graphite security-gates zone on the right, step checklist on the right
+   edge, graphite caption bar, round face-cam slot. Crimson appears once: the kicker. */
+:root {
+  --bg: #E3E4E5;
+  --graphite: #24262A;
+  --crimson: #B5121B;
+  --muted: #56595E;
+  --rule: #A9ABAF;
+  --pale: #EDEEEF;
+  --dark-text: #D5D7DA;
+  --dark-muted: #A9ACB0;
+  --hl: #F28B82;
+  --display: "Archivo", "Arial Black", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #CFD0D2; overflow: hidden; font-family: var(--display); color: var(--graphite); }
+#viewport { position: fixed; inset: 0; }
+#frame { width: 1920px; height: 1080px; position: absolute; left: 50%; top: 50%; background: var(--bg); overflow: hidden; transform-origin: center; }
+#art { position: absolute; inset: 0; }
+.kicker { font: 800 22px var(--display); fill: var(--crimson); letter-spacing: 3px; text-transform: uppercase; }
+.title { font: 900 66px var(--display); fill: var(--graphite); }
+.sub { font: 700 28px var(--display); fill: var(--muted); }
+.zone-light { fill: var(--pale); stroke: var(--rule); stroke-width: 2; }
+.zone-dark { fill: var(--graphite); }
+.zonelabel { font: 900 52px var(--display); fill: var(--dark-muted); }
+.nlabel { font: 700 30px var(--display); }
+.nsub { font: 600 22px var(--display); }
+.light .nlabel { fill: var(--graphite); } .light .nsub { fill: var(--muted); }
+.dark .nlabel { fill: var(--dark-text); } .dark .nsub { fill: var(--dark-muted); }
+.node { transition: opacity .4s, filter .4s; opacity: .55; }
+.node.on { opacity: 1; }
+.node.dark.on { filter: drop-shadow(0 0 16px rgba(213,215,218,.45)); }
+.node.light.on { filter: drop-shadow(0 6px 10px rgba(36,38,42,.25)); }
+.arrow { fill: none; stroke-width: 6; stroke-dasharray: 15 13; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .35s; }
+.arrow.onlight { stroke: var(--graphite); } .arrow.ondark { stroke: var(--dark-text); } .arrow.ai { stroke: var(--hl); }
+.arrow.show { opacity: 1; animation: march 1s linear infinite; }
+@keyframes march { to { stroke-dashoffset: -56; } }
+.head { opacity: 0; transition: opacity .35s; }
+.head.show { opacity: 1; }
+.badge { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(.4); transition: opacity .3s, transform .45s cubic-bezier(.3,1.6,.5,1); }
+.badge.show { opacity: 1; transform: scale(1); }
+.badge text { font: 900 30px var(--display); text-anchor: middle; dominant-baseline: central; fill: var(--graphite); }
+/* step checklist */
+#list { position: absolute; left: 1556px; top: 140px; width: 330px; display: flex; flex-direction: column; gap: 8px; }
+#list .row { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 12px; height: 54px; padding: 0 12px; border-radius: 10px; background: var(--pale); border: 2px solid var(--rule); color: var(--muted); font: 700 21px var(--display); transition: background .3s, color .3s, border-color .3s; }
+#list .row i { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); border: 2px solid var(--rule); font: 900 18px var(--display); font-style: normal; color: var(--muted); }
+#list .row.done { color: var(--graphite); }
+#list .row.done i { background: var(--graphite); border-color: var(--graphite); color: var(--dark-text); }
+#list .row.cur { background: var(--graphite); border-color: var(--graphite); color: var(--dark-text); }
+#list .row.cur i { background: var(--hl); border-color: var(--hl); color: var(--graphite); }
+#caption { position: absolute; left: 40px; width: 1440px; top: 940px; height: 56px; background: var(--graphite); color: var(--dark-text); border-radius: 18px; padding: 0 30px; font: 800 27px var(--display); display: grid; place-items: center; text-align: center; }
+#diff { position: absolute; left: 40px; width: 1440px; top: 1004px; height: 66px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+#diff .cell { background: var(--pale); border: 2px solid var(--rule); border-radius: 12px; padding: 6px 12px; display: flex; flex-direction: column; justify-content: center; animation: pop .45s ease both; }
+#diff .cell b { font: 800 12px var(--display); letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+#diff .cell span { font: 700 16px var(--display); color: var(--graphite); line-height: 1.15; margin-top: 2px; }
+#diff .cell.same { grid-column: 1 / -1; background: transparent; border-style: dashed; }
+#diff .cell.diff { border-color: var(--graphite); }
+#diff .cell.diff b { color: var(--graphite); }
+#caption.pop span { animation: pop .45s ease both; }
+@keyframes pop { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+#cam { position: absolute; left: 1556px; top: 900px; width: 160px; height: 160px; border-radius: 50%; border: 6px solid var(--graphite); background: var(--pale); display: grid; place-items: center; font: 700 22px var(--mono); color: var(--muted); text-align: center; line-height: 1.2; }
+#handle { position: absolute; left: 1728px; top: 952px; padding: 9px 12px; border-radius: 10px; background: var(--graphite); font: 800 18px/1.25 var(--display); letter-spacing: .3px; color: var(--dark-text); }
+#controls { position: absolute; right: 30px; top: 34px; display: flex; gap: 10px; z-index: 5; }
+#controls button { font: 700 20px var(--mono); color: var(--graphite); background: var(--pale); border: 2px solid var(--rule); border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+#controls button[aria-pressed="true"] { background: var(--graphite); color: var(--dark-text); border-color: var(--graphite); }
+#controls button:focus-visible { outline: 3px solid var(--crimson); outline-offset: 2px; }
+#progress { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--graphite); width: 0; transition: width .4s; }
+@media (prefers-reduced-motion: reduce) { .arrow.show { animation: none; } * { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+<div id="viewport">
+<div id="frame" role="img" aria-label="Animated explainer: one DevSecOps pipeline, annotated where GitHub Actions, GitLab CI/CD, Azure DevOps and Jenkins differ">
+  <svg id="art" viewBox="0 0 1920 1080" aria-hidden="true"></svg>
+  <div id="controls">
+    <button type="button" id="b-classic" aria-pressed="true">Classic</button>
+    <button type="button" id="b-ai" aria-pressed="false">AI</button>
+    <button type="button" id="b-prev" aria-label="Previous step">&#9664;</button>
+    <button type="button" id="b-play" aria-label="Pause">&#10074;&#10074;</button>
+    <button type="button" id="b-next" aria-label="Next step">&#9654;</button>
+  </div>
+  <div id="list"></div>
+  <div id="caption"><span id="captext"></span></div>
+  <div id="diff" aria-live="polite"></div>
+  <div id="cam">FACE<br>CAM</div>
+  <div id="handle">@SecureTech<br>WithJKA</div>
+  <div id="progress"></div>
+</div>
+</div>
+<script>
+const G = {
+ "canvas": [
+  1920,
+  1080
+ ],
+ "zones": {
+  "delivery": [
+   40,
+   140,
+   600,
+   790
+  ],
+  "gates": [
+   680,
+   140,
+   840,
+   790
+  ]
+ },
+ "nodes": {
+  "repo": {
+   "x": 300,
+   "y": 280,
+   "kind": "server",
+   "color": "56595E",
+   "label": "above"
+  },
+  "dev": {
+   "x": 300,
+   "y": 520,
+   "kind": "laptop",
+   "label": "belowleft"
+  },
+  "cluster": {
+   "x": 300,
+   "y": 780,
+   "kind": "cloud",
+   "label": "below"
+  },
+  "hub": {
+   "x": 1100,
+   "y": 520,
+   "kind": "hub"
+  },
+  "top": {
+   "x": 1100,
+   "y": 260,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "right"
+  },
+  "build": {
+   "x": 1100,
+   "y": 780,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "right"
+  },
+  "right": {
+   "x": 1400,
+   "y": 520,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "below"
+  }
+ },
+ "lanes": {
+  "dev>repo": {
+   "pts": [
+    [
+     300,
+     426
+    ],
+    [
+     300,
+     352
+    ]
+   ],
+   "badge": [
+    354,
+    389
+   ]
+  },
+  "repo>hub": {
+   "pts": [
+    [
+     380,
+     268
+    ],
+    [
+     900,
+     268
+    ],
+    [
+     900,
+     470
+    ],
+    [
+     958,
+     470
+    ]
+   ],
+   "badge": [
+    640,
+    228
+   ]
+  },
+  "hub>top": {
+   "pts": [
+    [
+     1076,
+     448
+    ],
+    [
+     1076,
+     344
+    ]
+   ],
+   "badge": [
+    1026,
+    396
+   ]
+  },
+  "top>hub": {
+   "pts": [
+    [
+     1124,
+     344
+    ],
+    [
+     1124,
+     448
+    ]
+   ],
+   "badge": [
+    1174,
+    396
+   ]
+  },
+  "hub>build": {
+   "pts": [
+    [
+     1076,
+     592
+    ],
+    [
+     1076,
+     696
+    ]
+   ],
+   "badge": [
+    1026,
+    644
+   ]
+  },
+  "build>hub": {
+   "pts": [
+    [
+     1124,
+     696
+    ],
+    [
+     1124,
+     592
+    ]
+   ],
+   "badge": [
+    1174,
+    644
+   ]
+  },
+  "hub>right": {
+   "pts": [
+    [
+     1242,
+     496
+    ],
+    [
+     1306,
+     496
+    ]
+   ],
+   "badge": [
+    1274,
+    448
+   ]
+  },
+  "right>hub": {
+   "pts": [
+    [
+     1306,
+     544
+    ],
+    [
+     1242,
+     544
+    ]
+   ],
+   "badge": [
+    1274,
+    592
+   ]
+  },
+  "hub>cluster": {
+   "pts": [
+    [
+     958,
+     555
+    ],
+    [
+     560,
+     555
+    ],
+    [
+     560,
+     770
+    ],
+    [
+     424,
+     770
+    ]
+   ],
+   "badge": [
+    516,
+    690
+   ]
+  },
+  "cluster>hub": {
+   "pts": [
+    [
+     424,
+     802
+    ],
+    [
+     600,
+     802
+    ],
+    [
+     600,
+     588
+    ],
+    [
+     958,
+     588
+    ]
+   ],
+   "badge": [
+    646,
+    720
+   ]
+  },
+  "hub>dev": {
+   "pts": [
+    [
+     958,
+     520
+    ],
+    [
+     474,
+     520
+    ]
+   ],
+   "badge": [
+    720,
+    484
+   ]
+  },
+  "cluster>dev": {
+   "pts": [
+    [
+     300,
+     712
+    ],
+    [
+     300,
+     610
+    ]
+   ],
+   "badge": [
+    354,
+    662
+   ]
+  }
+ },
+ "platforms": [
+  [
+   "gh",
+   "GitHub"
+  ],
+  [
+   "gl",
+   "GitLab"
+  ],
+  [
+   "ado",
+   "Azure DevOps"
+  ],
+  [
+   "jk",
+   "Jenkins"
+  ]
+ ],
+ "versions": {
+  "classic": {
+   "name": "Classic pipeline",
+   "kicker": "Four platforms · classic pipeline",
+   "sub": "classic pipeline",
+   "zone": [
+    "Security",
+    "Gates"
+   ],
+   "platform": "All four platforms",
+   "hub": [
+    "CI/CD",
+    "pipeline"
+   ],
+   "labels": {
+    "top": [
+     "Code scanners",
+     "gitleaks · Semgrep · Trivy"
+    ],
+    "build": [
+     "Build & sign",
+     "Trivy · SBOM · sign"
+    ],
+    "right": [
+     "Approval gate",
+     "one human approval"
+    ],
+    "dev": [
+     "Developer",
+     ""
+    ],
+    "repo": [
+     "Source repo",
+     "pull / merge request"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Open a change",
+     "A developer pushes a branch and opens a pull or merge request"
+    ],
+    [
+     "repo",
+     "hub",
+     "Pipeline starts",
+     "The change starts the pipeline from a pinned, reviewed definition"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan the code",
+     "gitleaks, Semgrep, Trivy and Checkov scan secrets, code, dependencies and IaC"
+    ],
+    [
+     "top",
+     "hub",
+     "Findings reported",
+     "Findings land on the change; a High finding fails the gate"
+    ],
+    [
+     "hub",
+     "build",
+     "Build the image",
+     "On main, the code becomes a container image, referenced by digest"
+    ],
+    [
+     "build",
+     "hub",
+     "Scan, SBOM, sign",
+     "The image is scanned, gets a CycloneDX SBOM and is signed"
+    ],
+    [
+     "hub",
+     "right",
+     "Wait for approval",
+     "Deployment pauses for one recorded human approval"
+    ],
+    [
+     "right",
+     "hub",
+     "Approved",
+     "An allowed approver says yes, and the platform records who"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy with OIDC",
+     "Short-lived OIDC credentials to EKS, AKS, GKE or OKE. No stored cloud keys"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Signature verified",
+     "Only the image this pipeline signed is deployed"
+    ],
+    [
+     "hub",
+     "dev",
+     "Change shows green",
+     "The change shows the pipeline result and every report"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Watch production",
+     "DAST and monitoring keep watching production"
+    ]
+   ],
+   "diffs": [
+    {
+     "gh": "Pull request",
+     "gl": "Merge request",
+     "ado": "Pull request + build validation policy",
+     "jk": "Pull request in a multibranch job"
+    },
+    {
+     "gh": "Actions pinned by SHA; org policy can enforce it",
+     "gl": "Policy project injects jobs devs can't delete",
+     "ado": "Must extend the security template (checked)",
+     "jk": "Shared library pinned to a release tag"
+    },
+    null,
+    {
+     "gh": "Security tab via SARIF",
+     "gl": "MR widget; approval policy can require security",
+     "ado": "Advanced Security alerts + PR annotations",
+     "jk": "Warnings NG view; exit codes gate"
+    },
+    null,
+    {
+     "gh": "Keyless Cosign + build attestation",
+     "gl": "Keyless Cosign (GitLab.com only)",
+     "ado": "Notation, key in Azure Key Vault",
+     "jk": "Cosign with a cloud KMS key"
+    },
+    {
+     "gh": "Environment required reviewers",
+     "gl": "Protected environment, manual job",
+     "ado": "Environment checks, set outside the YAML",
+     "jk": "input step; folder RBAC limits who submits"
+    },
+    null,
+    {
+     "gh": "id-token: write; subject names the environment",
+     "gl": "id_tokens per job, or the agent for Kubernetes",
+     "ado": "Workload identity on the service connection",
+     "jk": "Jenkins mints the token (OIDC Provider plugin)"
+    },
+    {
+     "gh": "cosign verify + gh attestation verify",
+     "gl": "cosign verify with project identity",
+     "ado": "Notation verify with trust policy",
+     "jk": "cosign verify --key <KMS key>"
+    },
+    null,
+    null
+   ]
+  },
+  "ai": {
+   "name": "AI workload",
+   "kicker": "Four platforms · ai workload",
+   "sub": "for AI workloads",
+   "zone": [
+    "AI Security",
+    "Gates"
+   ],
+   "platform": "All four platforms",
+   "hub": [
+    "CI/CD",
+    "pipeline"
+   ],
+   "labels": {
+    "top": [
+     "AI checks",
+     "modelscan · model signing"
+    ],
+    "build": [
+     "Red team tests",
+     "promptfoo · agent · RAG"
+    ],
+    "right": [
+     "Risk sign-off",
+     "AIBOM + approval"
+    ],
+    "dev": [
+     "ML engineer",
+     ""
+    ],
+    "repo": [
+     "Source repo",
+     "code · model · prompts"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [
+    "top",
+    "build",
+    "right"
+   ],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Push code + model",
+     "An ML engineer opens a change with code, model and prompts"
+    ],
+    [
+     "repo",
+     "hub",
+     "AI lane starts",
+     "The AI lane starts beside the classic stages"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan + verify model",
+     "Data tests, modelscan, and the model's signature is verified"
+    ],
+    [
+     "top",
+     "hub",
+     "Model gate",
+     "An unsigned or changed model stops here"
+    ],
+    [
+     "hub",
+     "build",
+     "Red team the AI",
+     "promptfoo eval and PR red team, plus agent, RAG and guardrail suites"
+    ],
+    [
+     "build",
+     "hub",
+     "Tool misuse caught",
+     "An agent calling a tool it should not fails the suite"
+    ],
+    [
+     "hub",
+     "right",
+     "AIBOM to risk owner",
+     "The AIBOM ships with the image as signed evidence"
+    ],
+    [
+     "right",
+     "hub",
+     "One approval",
+     "One approval covers code risk and AI risk"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy, own identity",
+     "The AI app deploys with its own scoped identity"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Verified model runs",
+     "Only the verified model and image run"
+    ],
+    [
+     "hub",
+     "dev",
+     "Green + evidence",
+     "Green checks plus the AI evidence on the change"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Nightly red team",
+     "A scheduled run red-teams staging every night"
+    ]
+   ],
+   "diffs": [
+    null,
+    null,
+    {
+     "gh": "model_signing sigstore (keyless)",
+     "gl": "model_signing sigstore + Model Registry",
+     "ado": "model_signing key, public key from Key Vault",
+     "jk": "Key from shared library; weights fingerprinted"
+    },
+    null,
+    {
+     "gh": "GitHub Models: no stored API key",
+     "gl": "Model key from GitLab Secrets Manager",
+     "ado": "Foundry AI Red Teaming Agent (PyRIT)",
+     "jk": "Model in a GPU pod; stays on your network"
+    },
+    null,
+    {
+     "gh": "actions/attest with ML-BOM predicate",
+     "gl": "cosign attest + Model Registry version",
+     "ado": "ORAS referrer in ACR, signed with Notation",
+     "jk": "cosign attest (KMS) + archived, fingerprinted"
+    },
+    {
+     "gh": "production-ai reviewers incl. AI risk owner",
+     "gl": "Approval rules for the AI risk group (Premium)",
+     "ado": "Approvals + Invoke REST API check",
+     "jk": "input submitter: ai-risk-owners"
+    },
+    {
+     "gh": "id-token: write; subject names the environment",
+     "gl": "id_tokens per job, or the agent for Kubernetes",
+     "ado": "Workload identity on the service connection",
+     "jk": "Jenkins mints the token (OIDC Provider plugin)"
+    },
+    null,
+    null,
+    {
+     "gh": "schedule: cron, default branch only",
+     "gl": "Pipeline schedule; policy can schedule group-wide",
+     "ado": "schedules: always: true; history in Foundry",
+     "jk": "cron on idle GPU nodes overnight"
+    }
+   ]
+  }
+ }
+};
+const SPLIT = 660;   // x where the light delivery zone meets the graphite gates zone
+const $ = (id) => document.getElementById(id);
+function fit() { $("frame").style.transform = `translate(-50%, -50%) scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`; }
+addEventListener("resize", fit); fit();
+
+/* ---------- icons ---------- */
+function server(x, y, color, ai) {
+  let s = "";
+  for (let i = 0; i < 3; i++) {
+    const yy = y - 66 + i * 46;
+    s += ai ? `<rect x="${x - 78}" y="${yy}" width="156" height="38" rx="8" fill="#24262A" stroke="#F28B82" stroke-width="3"/>`
+            : `<rect x="${x - 78}" y="${yy}" width="156" height="38" rx="8" fill="#${color}"/>`;
+    const bar = ai ? "#D5D7DA" : (color === "56595E" ? "#EDEEEF" : "#24262A");
+    s += `<rect x="${x - 60}" y="${yy + 14}" width="58" height="10" rx="5" fill="${bar}" opacity=".8"/>`;
+    s += `<circle cx="${x + 44}" cy="${yy + 19}" r="6" fill="#F28B82"/><circle cx="${x + 60}" cy="${yy + 19}" r="6" fill="${ai ? "#D5D7DA" : "#EDEEEF"}"/>`;
+  }
+  return s;
+}
+function laptop(x, y) {
+  return `<rect x="${x - 120}" y="${y - 92}" width="240" height="150" rx="14" fill="#EDEEEF" stroke="#24262A" stroke-width="7"/>
+    <circle cx="${x}" cy="${y - 17}" r="42" fill="none" stroke="#56595E" stroke-width="12" stroke-dasharray="66 22"/>
+    <circle cx="${x}" cy="${y - 17}" r="16" fill="#24262A"/>
+    <path d="M${x - 152} ${y + 62} h304 l-22 22 h-260z" fill="#24262A"/>`;
+}
+function cloud(x, y) {
+  return `<path d="M${x - 92} ${y + 40} a46 46 0 0 1 10 -90 a60 60 0 0 1 112 -14 a44 44 0 0 1 60 46 a40 40 0 0 1 -6 58z" fill="#A9ABAF"/>
+    <path d="M${x - 34} ${y + 6} l22 22 l44 -46" fill="none" stroke="#24262A" stroke-width="12" stroke-linecap="round"/>`;
+}
+function hub(x, y) {
+  const [h1, h2] = G.versions[ver].hub;
+  return `<rect x="${x - 140}" y="${y - 70}" width="280" height="140" rx="20" fill="#EDEEEF"/>
+    <circle cx="${x - 112}" cy="${y - 44}" r="8" fill="#F28B82"/><circle cx="${x - 112}" cy="${y + 44}" r="8" fill="#56595E"/>
+    <text x="${x + 8}" y="${y - 6}" text-anchor="middle" style="font:800 36px var(--display);fill:#24262A">${h1}</text>
+    <text x="${x + 8}" y="${y + 36}" text-anchor="middle" style="font:800 36px var(--display);fill:#24262A">${h2}</text>`;
+}
+function labels(key, n, L) {
+  const [a, b] = L[key] || ["", ""];
+  let x, y, anchor;
+  if (n.label === "above") { x = n.x; y = n.y - 116; anchor = "middle"; }
+  else if (n.label === "below") { x = n.x; y = n.y + 104; anchor = "middle"; }
+  else if (n.label === "belowleft") { x = n.x - 26; y = n.y + 140; anchor = "end"; }
+  else { x = n.x + 100; y = n.y - 6; anchor = "start"; }
+  return `<text class="nlabel" x="${x}" y="${y}" text-anchor="${anchor}">${a}</text>` + (b ? `<text class="nsub" x="${x}" y="${y + 34}" text-anchor="${anchor}">${b}</text>` : "");
+}
+
+let ver = "classic", step = -1, playing = true, timer = null;
+
+function draw() {
+  const V = G.versions[ver], L = V.labels;
+  let s = `<defs><clipPath id="cl"><rect x="0" y="0" width="${SPLIT}" height="1080"/></clipPath><clipPath id="cr"><rect x="${SPLIT}" y="0" width="${1920 - SPLIT}" height="1080"/></clipPath></defs>`;
+  s += `<text class="kicker" x="56" y="56">${V.kicker}</text>`;
+  s += `<text class="title" x="56" y="122">How DevSecOps Works</text>`;
+  s += `<text class="sub" x="836" y="120">${V.sub}</text>`;
+  const [dx, dy, dw, dh] = G.zones.delivery, [gx, gy, gw, gh] = G.zones.gates;
+  s += `<rect class="zone-light" x="${dx}" y="${dy}" width="${dw}" height="${dh}" rx="20"/>`;
+  s += `<rect class="zone-dark" x="${gx}" y="${gy}" width="${gw}" height="${gh}" rx="20"/>`;
+  s += `<text class="zonelabel" x="${gx + 24}" y="${gy + gh - 86}">${V.zone[0]}</text><text class="zonelabel" x="${gx + 24}" y="${gy + gh - 30}">${V.zone[1]}</text>`;
+  for (const [key, n] of Object.entries(G.nodes)) {
+    const ai = V.aiNodes.includes(key), side = n.x > SPLIT ? "dark" : "light";
+    const icon = n.kind === "server" ? server(n.x, n.y, n.color, ai) : n.kind === "laptop" ? laptop(n.x, n.y) : n.kind === "cloud" ? cloud(n.x, n.y) : hub(n.x, n.y);
+    s += `<g class="node ${side}" id="n-${key}">${icon}${n.kind === "hub" ? "" : labels(key, n, L)}</g>`;
+  }
+  V.steps.forEach(([a, b], i) => {
+    const lane = G.lanes[`${a}>${b}`];
+    const pts = lane.pts, d = "M" + pts.map((p) => p.join(" ")).join(" L");
+    const [p1, p2] = pts.slice(-2), ang = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]) * 180 / Math.PI;
+    const ai = V.aiNodes.includes(a) || V.aiNodes.includes(b);
+    // One path, coloured per zone: graphite on the light side, soft white on the dark side.
+    if (ai) s += `<path class="arrow ai" data-i="${i}" d="${d}"/>`;
+    else s += `<path class="arrow onlight" data-i="${i}" d="${d}" clip-path="url(#cl)"/><path class="arrow ondark" data-i="${i}" d="${d}" clip-path="url(#cr)"/>`;
+    const headFill = ai ? "#F28B82" : p2[0] > SPLIT ? "#D5D7DA" : "#24262A";
+    s += `<path class="head" id="hd-${i}" fill="${headFill}" d="M0 -15 L24 0 L0 15z" transform="translate(${p2[0]} ${p2[1]}) rotate(${ang}) translate(-20 0)"/>`;
+    const onDark = lane.badge[0] > SPLIT;
+    s += `<g class="badge" id="bg-${i}" data-dark="${onDark}"><circle cx="${lane.badge[0]}" cy="${lane.badge[1]}" r="30" fill="${onDark ? "#D5D7DA" : "#EDEEEF"}" stroke="${onDark ? "#24262A" : "#A9ABAF"}" stroke-width="3"/><text x="${lane.badge[0]}" y="${lane.badge[1] + 2}">${i + 1}</text></g>`;
+  });
+  $("art").innerHTML = s;
+  $("list").innerHTML = V.steps.map((st, i) => `<div class="row" id="r-${i}"><i>${i + 1}</i><span>${st[2]}</span></div>`).join("");
+}
+
+function show(k) {
+  const V = G.versions[ver];
+  step = Math.max(-1, Math.min(V.steps.length - 1, k));
+  V.steps.forEach((_, i) => {
+    const on = i <= step;
+    document.querySelectorAll(`.arrow[data-i="${i}"]`).forEach((p) => p.classList.toggle("show", on));
+    $("hd-" + i).classList.toggle("show", on);
+    const bg = $("bg-" + i); bg.classList.toggle("show", on);
+    bg.querySelector("circle").setAttribute("fill", i === step ? "#F28B82" : bg.dataset.dark === "true" ? "#D5D7DA" : "#EDEEEF");
+    $("r-" + i).className = "row" + (i < step ? " done" : i === step ? " cur" : "");
+  });
+  document.querySelectorAll(".node").forEach((n) => n.classList.remove("on"));
+  if (step < 0) {
+    $("captext").textContent = ver === "ai" ? "Same pipeline, now it secures the AI too" : "One pipeline on four platforms: every step is a gate";
+    $("diff").innerHTML = `<div class="cell same"><b>Annotated where the platforms differ</b><span>GitHub Actions · GitLab CI/CD · Azure DevOps · Jenkins</span></div>`;
+  } else {
+    const [a, b, , text] = V.steps[step];
+    $("n-" + a).classList.add("on"); $("n-" + b).classList.add("on");
+    $("captext").textContent = text;
+    const df = V.diffs[step];
+    $("diff").innerHTML = df
+      ? G.platforms.map(([k, n]) => `<div class="cell diff"><b>${n}</b><span>${df[k]}</span></div>`).join("")
+      : `<div class="cell same"><b>Same on all four platforms</b><span>No platform-specific difference at this step</span></div>`;
+  }
+  const cap = $("caption"); cap.classList.remove("pop"); void cap.offsetWidth; cap.classList.add("pop");
+  $("progress").style.width = `${((step + 1) / V.steps.length) * 100}%`;
+  clearTimeout(timer);
+  if (playing) timer = setTimeout(() => {
+    if (step < V.steps.length - 1) show(step + 1);
+    else setVersion(ver === "classic" ? "ai" : "classic");
+  }, step < 0 ? 2600 : step === V.steps.length - 1 ? 4500 : V.diffs[step] ? 5200 : 3000);
+}
+function setVersion(v) {
+  ver = v;
+  $("b-classic").setAttribute("aria-pressed", v === "classic");
+  $("b-ai").setAttribute("aria-pressed", v === "ai");
+  draw(); show(-1);
+}
+function togglePlay() { playing = !playing; $("b-play").innerHTML = playing ? "&#10074;&#10074;" : "&#9654;"; $("b-play").setAttribute("aria-label", playing ? "Pause" : "Play"); show(step); }
+$("b-classic").onclick = () => setVersion("classic");
+$("b-ai").onclick = () => setVersion("ai");
+$("b-prev").onclick = () => show(step - 1);
+$("b-next").onclick = () => show(step + 1);
+$("b-play").onclick = togglePlay;
+addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") show(step + 1);
+  else if (e.key === "ArrowLeft") show(step - 1);
+  else if (e.key === " ") { e.preventDefault(); togglePlay(); }
+});
+const q = new URLSearchParams(location.search);
+if (q.get("paused") !== null) { playing = false; $("b-play").innerHTML = "&#9654;"; }
+setVersion(q.get("lane") || "classic");
+if (q.get("step")) show(+q.get("step"));
+</script>
+</body>
+</html>

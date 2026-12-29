@@ -1,0 +1,632 @@
+{
+ "canvas": [
+  1920,
+  1080
+ ],
+ "zones": {
+  "delivery": [
+   40,
+   140,
+   600,
+   790
+  ],
+  "gates": [
+   680,
+   140,
+   840,
+   790
+  ]
+ },
+ "nodes": {
+  "repo": {
+   "x": 300,
+   "y": 280,
+   "kind": "server",
+   "color": "56595E",
+   "label": "above"
+  },
+  "dev": {
+   "x": 300,
+   "y": 520,
+   "kind": "laptop",
+   "label": "belowleft"
+  },
+  "cluster": {
+   "x": 300,
+   "y": 780,
+   "kind": "cloud",
+   "label": "below"
+  },
+  "hub": {
+   "x": 1100,
+   "y": 520,
+   "kind": "hub"
+  },
+  "top": {
+   "x": 1100,
+   "y": 260,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "right"
+  },
+  "build": {
+   "x": 1100,
+   "y": 780,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "right"
+  },
+  "right": {
+   "x": 1400,
+   "y": 520,
+   "kind": "server",
+   "color": "A9ABAF",
+   "label": "below"
+  }
+ },
+ "lanes": {
+  "dev>repo": {
+   "pts": [
+    [
+     300,
+     426
+    ],
+    [
+     300,
+     352
+    ]
+   ],
+   "badge": [
+    354,
+    389
+   ]
+  },
+  "repo>hub": {
+   "pts": [
+    [
+     380,
+     268
+    ],
+    [
+     900,
+     268
+    ],
+    [
+     900,
+     470
+    ],
+    [
+     958,
+     470
+    ]
+   ],
+   "badge": [
+    640,
+    228
+   ]
+  },
+  "hub>top": {
+   "pts": [
+    [
+     1076,
+     448
+    ],
+    [
+     1076,
+     344
+    ]
+   ],
+   "badge": [
+    1026,
+    396
+   ]
+  },
+  "top>hub": {
+   "pts": [
+    [
+     1124,
+     344
+    ],
+    [
+     1124,
+     448
+    ]
+   ],
+   "badge": [
+    1174,
+    396
+   ]
+  },
+  "hub>build": {
+   "pts": [
+    [
+     1076,
+     592
+    ],
+    [
+     1076,
+     696
+    ]
+   ],
+   "badge": [
+    1026,
+    644
+   ]
+  },
+  "build>hub": {
+   "pts": [
+    [
+     1124,
+     696
+    ],
+    [
+     1124,
+     592
+    ]
+   ],
+   "badge": [
+    1174,
+    644
+   ]
+  },
+  "hub>right": {
+   "pts": [
+    [
+     1242,
+     496
+    ],
+    [
+     1306,
+     496
+    ]
+   ],
+   "badge": [
+    1274,
+    448
+   ]
+  },
+  "right>hub": {
+   "pts": [
+    [
+     1306,
+     544
+    ],
+    [
+     1242,
+     544
+    ]
+   ],
+   "badge": [
+    1274,
+    592
+   ]
+  },
+  "hub>cluster": {
+   "pts": [
+    [
+     958,
+     555
+    ],
+    [
+     560,
+     555
+    ],
+    [
+     560,
+     770
+    ],
+    [
+     424,
+     770
+    ]
+   ],
+   "badge": [
+    516,
+    690
+   ]
+  },
+  "cluster>hub": {
+   "pts": [
+    [
+     424,
+     802
+    ],
+    [
+     600,
+     802
+    ],
+    [
+     600,
+     588
+    ],
+    [
+     958,
+     588
+    ]
+   ],
+   "badge": [
+    646,
+    720
+   ]
+  },
+  "hub>dev": {
+   "pts": [
+    [
+     958,
+     520
+    ],
+    [
+     474,
+     520
+    ]
+   ],
+   "badge": [
+    720,
+    484
+   ]
+  },
+  "cluster>dev": {
+   "pts": [
+    [
+     300,
+     712
+    ],
+    [
+     300,
+     610
+    ]
+   ],
+   "badge": [
+    354,
+    662
+   ]
+  }
+ },
+ "platforms": [
+  [
+   "gh",
+   "GitHub"
+  ],
+  [
+   "gl",
+   "GitLab"
+  ],
+  [
+   "ado",
+   "Azure DevOps"
+  ],
+  [
+   "jk",
+   "Jenkins"
+  ]
+ ],
+ "versions": {
+  "classic": {
+   "name": "Classic pipeline",
+   "kicker": "Four platforms · classic pipeline",
+   "sub": "classic pipeline",
+   "zone": [
+    "Security",
+    "Gates"
+   ],
+   "platform": "All four platforms",
+   "hub": [
+    "CI/CD",
+    "pipeline"
+   ],
+   "labels": {
+    "top": [
+     "Code scanners",
+     "gitleaks · Semgrep · Trivy"
+    ],
+    "build": [
+     "Build & sign",
+     "Trivy · SBOM · sign"
+    ],
+    "right": [
+     "Approval gate",
+     "one human approval"
+    ],
+    "dev": [
+     "Developer",
+     ""
+    ],
+    "repo": [
+     "Source repo",
+     "pull / merge request"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Open a change",
+     "A developer pushes a branch and opens a pull or merge request"
+    ],
+    [
+     "repo",
+     "hub",
+     "Pipeline starts",
+     "The change starts the pipeline from a pinned, reviewed definition"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan the code",
+     "gitleaks, Semgrep, Trivy and Checkov scan secrets, code, dependencies and IaC"
+    ],
+    [
+     "top",
+     "hub",
+     "Findings reported",
+     "Findings land on the change; a High finding fails the gate"
+    ],
+    [
+     "hub",
+     "build",
+     "Build the image",
+     "On main, the code becomes a container image, referenced by digest"
+    ],
+    [
+     "build",
+     "hub",
+     "Scan, SBOM, sign",
+     "The image is scanned, gets a CycloneDX SBOM and is signed"
+    ],
+    [
+     "hub",
+     "right",
+     "Wait for approval",
+     "Deployment pauses for one recorded human approval"
+    ],
+    [
+     "right",
+     "hub",
+     "Approved",
+     "An allowed approver says yes, and the platform records who"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy with OIDC",
+     "Short-lived OIDC credentials to EKS, AKS, GKE or OKE. No stored cloud keys"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Signature verified",
+     "Only the image this pipeline signed is deployed"
+    ],
+    [
+     "hub",
+     "dev",
+     "Change shows green",
+     "The change shows the pipeline result and every report"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Watch production",
+     "DAST and monitoring keep watching production"
+    ]
+   ],
+   "diffs": [
+    {
+     "gh": "Pull request",
+     "gl": "Merge request",
+     "ado": "Pull request + build validation policy",
+     "jk": "Pull request in a multibranch job"
+    },
+    {
+     "gh": "Actions pinned by SHA; org policy can enforce it",
+     "gl": "Policy project injects jobs devs can't delete",
+     "ado": "Must extend the security template (checked)",
+     "jk": "Shared library pinned to a release tag"
+    },
+    null,
+    {
+     "gh": "Security tab via SARIF",
+     "gl": "MR widget; approval policy can require security",
+     "ado": "Advanced Security alerts + PR annotations",
+     "jk": "Warnings NG view; exit codes gate"
+    },
+    null,
+    {
+     "gh": "Keyless Cosign + build attestation",
+     "gl": "Keyless Cosign (GitLab.com only)",
+     "ado": "Notation, key in Azure Key Vault",
+     "jk": "Cosign with a cloud KMS key"
+    },
+    {
+     "gh": "Environment required reviewers",
+     "gl": "Protected environment, manual job",
+     "ado": "Environment checks, set outside the YAML",
+     "jk": "input step; folder RBAC limits who submits"
+    },
+    null,
+    {
+     "gh": "id-token: write; subject names the environment",
+     "gl": "id_tokens per job, or the agent for Kubernetes",
+     "ado": "Workload identity on the service connection",
+     "jk": "Jenkins mints the token (OIDC Provider plugin)"
+    },
+    {
+     "gh": "cosign verify + gh attestation verify",
+     "gl": "cosign verify with project identity",
+     "ado": "Notation verify with trust policy",
+     "jk": "cosign verify --key <KMS key>"
+    },
+    null,
+    null
+   ]
+  },
+  "ai": {
+   "name": "AI workload",
+   "kicker": "Four platforms · ai workload",
+   "sub": "for AI workloads",
+   "zone": [
+    "AI Security",
+    "Gates"
+   ],
+   "platform": "All four platforms",
+   "hub": [
+    "CI/CD",
+    "pipeline"
+   ],
+   "labels": {
+    "top": [
+     "AI checks",
+     "modelscan · model signing"
+    ],
+    "build": [
+     "Red team tests",
+     "promptfoo · agent · RAG"
+    ],
+    "right": [
+     "Risk sign-off",
+     "AIBOM + approval"
+    ],
+    "dev": [
+     "ML engineer",
+     ""
+    ],
+    "repo": [
+     "Source repo",
+     "code · model · prompts"
+    ],
+    "cluster": [
+     "Cloud cluster",
+     "EKS · AKS · GKE · OKE"
+    ]
+   },
+   "aiNodes": [
+    "top",
+    "build",
+    "right"
+   ],
+   "steps": [
+    [
+     "dev",
+     "repo",
+     "Push code + model",
+     "An ML engineer opens a change with code, model and prompts"
+    ],
+    [
+     "repo",
+     "hub",
+     "AI lane starts",
+     "The AI lane starts beside the classic stages"
+    ],
+    [
+     "hub",
+     "top",
+     "Scan + verify model",
+     "Data tests, modelscan, and the model's signature is verified"
+    ],
+    [
+     "top",
+     "hub",
+     "Model gate",
+     "An unsigned or changed model stops here"
+    ],
+    [
+     "hub",
+     "build",
+     "Red team the AI",
+     "promptfoo eval and PR red team, plus agent, RAG and guardrail suites"
+    ],
+    [
+     "build",
+     "hub",
+     "Tool misuse caught",
+     "An agent calling a tool it should not fails the suite"
+    ],
+    [
+     "hub",
+     "right",
+     "AIBOM to risk owner",
+     "The AIBOM ships with the image as signed evidence"
+    ],
+    [
+     "right",
+     "hub",
+     "One approval",
+     "One approval covers code risk and AI risk"
+    ],
+    [
+     "hub",
+     "cluster",
+     "Deploy, own identity",
+     "The AI app deploys with its own scoped identity"
+    ],
+    [
+     "cluster",
+     "hub",
+     "Verified model runs",
+     "Only the verified model and image run"
+    ],
+    [
+     "hub",
+     "dev",
+     "Green + evidence",
+     "Green checks plus the AI evidence on the change"
+    ],
+    [
+     "cluster",
+     "dev",
+     "Nightly red team",
+     "A scheduled run red-teams staging every night"
+    ]
+   ],
+   "diffs": [
+    null,
+    null,
+    {
+     "gh": "model_signing sigstore (keyless)",
+     "gl": "model_signing sigstore + Model Registry",
+     "ado": "model_signing key, public key from Key Vault",
+     "jk": "Key from shared library; weights fingerprinted"
+    },
+    null,
+    {
+     "gh": "GitHub Models: no stored API key",
+     "gl": "Model key from GitLab Secrets Manager",
+     "ado": "Foundry AI Red Teaming Agent (PyRIT)",
+     "jk": "Model in a GPU pod; stays on your network"
+    },
+    null,
+    {
+     "gh": "actions/attest with ML-BOM predicate",
+     "gl": "cosign attest + Model Registry version",
+     "ado": "ORAS referrer in ACR, signed with Notation",
+     "jk": "cosign attest (KMS) + archived, fingerprinted"
+    },
+    {
+     "gh": "production-ai reviewers incl. AI risk owner",
+     "gl": "Approval rules for the AI risk group (Premium)",
+     "ado": "Approvals + Invoke REST API check",
+     "jk": "input submitter: ai-risk-owners"
+    },
+    {
+     "gh": "id-token: write; subject names the environment",
+     "gl": "id_tokens per job, or the agent for Kubernetes",
+     "ado": "Workload identity on the service connection",
+     "jk": "Jenkins mints the token (OIDC Provider plugin)"
+    },
+    null,
+    null,
+    {
+     "gh": "schedule: cron, default branch only",
+     "gl": "Pipeline schedule; policy can schedule group-wide",
+     "ado": "schedules: always: true; history in Foundry",
+     "jk": "cron on idle GPU nodes overnight"
+    }
+   ]
+  }
+ }
+}

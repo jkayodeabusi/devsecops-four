@@ -1,0 +1,42 @@
+# =============================================================================
+#  Four-platform comparison - Azure DevOps, AI pipeline (Python agent + RAG)
+#  Same secure template with the AI lane switched on:
+#    AI-01..03 data, modelscan, model signature (Key Vault public key)
+#    AI-05..09 promptfoo, Foundry AI Red Teaming Agent, agent/RAG/guardrail suites
+#    AI-04     AIBOM attached to the image and signed with Notation
+#    AI-10     production-ai environment: approvals include the AI risk owner
+# =============================================================================
+
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [app-ai/*, shared/scripts/*, azure-devops/*]
+
+resources:
+  repositories:
+    - repository: templates
+      type: git
+      name: Security/pipeline-templates
+      ref: refs/tags/v1.0.0
+
+extends:
+  template: templates/secure-pipeline.yml@templates
+  parameters:
+    appName: ai
+    appDir: app-ai
+    codeqlLanguages: python
+    aiLane: true
+    deployEnvironment: production-ai
+    buildSteps:
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '3.12'
+      - task: PythonScript@0
+        displayName: DSO-06 unit tests
+        inputs:
+          scriptSource: inline
+          script: |
+            import subprocess, sys
+            sys.exit(subprocess.call([sys.executable, "-m", "pytest", "app-ai/tests/unit",
+                                      "--junitxml=app-ai/reports/TEST-unit.xml"]))

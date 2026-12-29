@@ -19,13 +19,13 @@ One secure delivery model (8 stages, 15 DSO controls, 11 AI controls) built on G
 
 | Page | Episode |
 | --- | --- |
-| [GitHub Actions pipeline diagram](https://jkayodeabusi.github.io/devsecops-four/pages/01-github-diagram/) | Part 1 |
-| [GitHub Actions animated walkthrough](https://jkayodeabusi.github.io/devsecops-four/pages/01-github-presentation/) | Part 1 |
-| [GitLab CI/CD pipeline diagram](https://jkayodeabusi.github.io/devsecops-four/pages/02-gitlab-diagram/) | Part 2 |
-| [GitLab CI/CD animated walkthrough](https://jkayodeabusi.github.io/devsecops-four/pages/02-gitlab-presentation/) | Part 2 |
-| [Four-platform comparison animation](https://jkayodeabusi.github.io/devsecops-four/pages/03-comparison-animation/) | Part 3 |
-| [Unified pipeline hub (classic and AI lanes)](https://jkayodeabusi.github.io/devsecops-four/pages/03-pipeline-hub/) | Part 3 |
-| [Code walkthrough](https://jkayodeabusi.github.io/devsecops-four/pages/03-code-walkthrough/) | Part 3 |
+| [GitHub Actions pipeline diagram](https://jkayodeabusi.github.io/devsecops-four/docs/pages/01-github-diagram/) | Part 1 |
+| [GitHub Actions animated walkthrough](https://jkayodeabusi.github.io/devsecops-four/docs/pages/01-github-presentation/) | Part 1 |
+| [GitLab CI/CD pipeline diagram](https://jkayodeabusi.github.io/devsecops-four/docs/pages/02-gitlab-diagram/) | Part 2 |
+| [GitLab CI/CD animated walkthrough](https://jkayodeabusi.github.io/devsecops-four/docs/pages/02-gitlab-presentation/) | Part 2 |
+| [Four-platform comparison animation](https://jkayodeabusi.github.io/devsecops-four/docs/pages/03-comparison-animation/) | Part 3 |
+| [Unified pipeline hub (classic and AI lanes)](https://jkayodeabusi.github.io/devsecops-four/docs/pages/03-pipeline-hub/) | Part 3 |
+| [Code walkthrough](https://jkayodeabusi.github.io/devsecops-four/docs/pages/03-code-walkthrough/) | Part 3 |
 
 ## Source
 

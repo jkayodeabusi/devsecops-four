@@ -24,7 +24,7 @@ The demo project for *Doing DevSecOps Engineering Across Leading CI/CD Workflow*
 
 ## Series guide and episode pages
 
-The full written guide, the four complete platform configs and the interactive episode pages are in [`docs/`](docs/README.md). The episode pages are live at https://jkayodeabusi.github.io/devsecops-four/. Each episode's source files are in [`series/`](series/README.md).
+The full written guide, the four complete platform configs and the interactive episode pages are in [`docs/`](docs/README.md). The episode pages are live at https://jkayodeabusi.github.io/devsecops-four/docs/ (all page links: [`docs/pages/`](docs/pages/README.md)). Each episode's source files are in [`series/`](series/README.md).
 
 ## Quick start
 
